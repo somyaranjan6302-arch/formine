@@ -50,13 +50,18 @@ function draw(){
       container.innerHTML='<p class="hint" role="status">Want to skip the heart game?</p>'+button('Give up and continue ➡️','give-up-hearts',true);
       on('give-up-hearts',()=>{
         clearInterval(heartTimer);
+        const messageIndex=showingMessage?count-1:count;
+        const heart=hearts[messageIndex];
+        freeze();
         showingMessage=true;
-        hearts.forEach(heart=>heart.disabled=true);
+        heart.disabled=true;
+        heart.textContent='♥';
+        field.classList.add('is-paused');
         container.innerHTML='';
         const message=app.querySelector('.heart-message');
         message.classList.remove('is-fading');
-        message.textContent='Bas itne mein hi haar maan gayi? 😏😂';
-        document.querySelector('#response').innerHTML=button('Continue ➡️','give-up-continue');
+        message.textContent=messages[messageIndex];
+        document.querySelector('#response').innerHTML=button('Continue to quiz 🎮','give-up-continue');
         on('give-up-continue',()=>{step=2;draw();});
       });
     },30_000);
