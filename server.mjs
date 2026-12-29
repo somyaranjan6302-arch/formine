@@ -70,7 +70,7 @@ const server = http.createServer(async (req,res)=>{
   res.setHeader('X-Content-Type-Options','nosniff');
   res.setHeader('Referrer-Policy','no-referrer');
   res.setHeader('X-Robots-Tag','noindex, nofollow');
-  res.setHeader('Content-Security-Policy',"default-src 'self'; img-src 'self' data:; media-src 'self' data:; style-src 'self'; script-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
+  res.setHeader('Content-Security-Policy',"default-src 'self'; img-src 'self' data: blob:; media-src 'self' data: blob:; style-src 'self'; script-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
   const reply = (code,value,type='application/json')=>{res.writeHead(code,{'Content-Type':type});res.end(type==='application/json'?JSON.stringify(value):value);};
   const fail = (code,error)=>reply(code,{error});
   const cookie = req.headers.cookie?.match(/(?:^|; )birthday_session=([a-f0-9]+)(?:;|$)/)?.[1];

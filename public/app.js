@@ -172,29 +172,109 @@ function edit(gift,link){
   const file=(label,id,accept)=>'<label>'+label+'<input id="'+id+'" type="file" accept="'+accept+'"></label>';
   let photoSlots=[gift.cover,...(gift.gallery||[])].slice(0,6);
   while(photoSlots.length<6)photoSlots.push(null);
-  render(title('Wrap her','birthday gift.')+'<form id="edit"><div class="grid">'+field('Her name','name')+field('Nickname','nickname')+'<label>Envelope password (choose a date)<input name="passcode" type="date" value="'+esc(gift.passcode||'2006-12-06')+'" required></label></div><p class="hint">The share link opens the envelope immediately. Only someone with the passcode date can open the surprise. Save the settings now and add photos or music later; music is required before the finale can open.</p><fieldset><legend>Photos</legend><p class="hint">Upload one photo into each of these six slots.</p><div id="photo-slots" class="photo-slots"></div></fieldset><label>Birthday letter<textarea name="letter" rows="7" maxlength="15000">'+esc(gift.letter)+'</textarea></label><label>Sign-off<input name="signoff" maxlength="100" value="'+esc(gift.signoff)+'"></label><fieldset><legend>Music</legend>'+file('Upload music (required for the finale)','music','audio/mpeg,audio/mp4,audio/ogg,audio/wav,audio/webm')+'<div id="music-list"></div></fieldset><div class="actions"><button class="primary">Save gift</button><a class="soft" href="/preview">Preview all screens</a><a class="soft" href="/preview?finale=1">Preview ending</a></div><p id="notice" role="status"></p></form><div class="share"><label>Your share link<input id="share" readonly value="'+esc(location.origin+link)+'"></label>'+button('Copy link','copy',true)+'</div>','PRIVATE SETUP','setup');
+  render(title('Wrap her','birthday gift.')+'<form id="edit"><div class="grid">'+field('Her name','name')+field('Nickname','nickname')+'<label>Envelope password (choose a date)<input name="passcode" type="date" value="'+esc(gift.passcode||'2006-12-06')+'" required></label></div><p class="hint">The share link opens the envelope immediately. Only someone with the passcode date can open the surprise. Save the settings now and add photos or music later; music is required before the finale can open.</p><fieldset><legend>Photos</legend><p class="hint">Choose a photo, drag to position, adjust zoom, then save the crop for each slot.</p><div id="photo-slots" class="photo-slots"></div></fieldset><label>Birthday letter<textarea name="letter" rows="7" maxlength="15000">'+esc(gift.letter)+'</textarea></label><label>Sign-off<input name="signoff" maxlength="100" value="'+esc(gift.signoff)+'"></label><fieldset><legend>Music</legend>'+file('Choose music to preview or replace (required for the finale)','music','audio/mpeg,audio/mp4,audio/ogg,audio/wav,audio/webm')+'<div id="music-list"></div></fieldset><div class="actions"><button class="primary">Save gift</button><a class="soft" href="/preview">Preview all screens</a><a class="soft" href="/preview?finale=1">Preview ending</a></div><p id="notice" role="status"></p></form><div class="share"><label>Your share link<input id="share" readonly value="'+esc(location.origin+link)+'"></label>'+button('Copy link','copy',true)+'</div><dialog id="crop-dialog" class="crop-dialog" aria-labelledby="crop-title"><div class="crop-content"><h2 id="crop-title">Adjust photo</h2><p class="hint">Drag the photo to position it. Use the slider to zoom.</p><div id="crop-stage" class="crop-stage" aria-label="Crop preview; drag to adjust position"><canvas id="crop-canvas"></canvas></div><label class="crop-zoom">Zoom<input id="crop-zoom" type="range" min="1" max="3" step="0.01" value="1"></label><p id="crop-status" role="status"></p><div class="crop-actions"><button type="button" class="soft" id="crop-cancel">Cancel</button><button type="button" class="primary" id="crop-save">Save crop</button></div></div></dialog>','PRIVATE SETUP','setup');
   const form=document.querySelector('#edit'), notice=document.querySelector('#notice');
   on('copy',async()=>{try{await navigator.clipboard.writeText(document.querySelector('#share').value);notice.textContent='Link copied.';}catch{document.querySelector('#share').select();notice.textContent='Select and copy the highlighted link.';}});
   let reading=0;
+  const photoCropDialog=document.querySelector('#crop-dialog'),cropStage=document.querySelector('#crop-stage'),cropCanvas=document.querySelector('#crop-canvas'),cropZoomInput=document.querySelector('#crop-zoom');
+  const cropWidths=[.32,.35,.4,.33,.35,.33],cropHeights=[.22,.24,.28,.2,.21,.15];
+  let cropImage=null,cropUrl=null,cropSlot=-1,cropZoom=1,cropOffsetX=0,cropOffsetY=0,cropDrag=null;
+  let pendingMusicFile=null,pendingMusicUrl=null,musicPreviewUrl=gift.music?.url||gift.music?.data||null;
   function saveButton(){return form.querySelector('button[type="submit"], .actions button');}
+  function cropRatio(index){
+    const boardWidth=Math.min(window.innerWidth,560),boardHeight=window.innerHeight;
+    return Math.max(.5,Math.min(2.5,(boardWidth*cropWidths[index]-10)/(boardHeight*cropHeights[index]-25)));
+  }
+  function drawCrop(){
+    if(!cropImage||!cropStage.clientWidth||!cropCanvas.getContext)return;
+    const ratio=cropRatio(cropSlot),maxDimension=1200;
+    cropStage.style.width=Math.min(380,photoCropDialog.clientWidth-40,window.innerHeight*.52*ratio)+'px';
+    cropStage.style.aspectRatio=String(ratio);
+    cropCanvas.width=Math.round(ratio>=1?maxDimension:maxDimension*ratio);
+    cropCanvas.height=Math.round(ratio>=1?maxDimension/ratio:maxDimension);
+    cropCanvas.style.aspectRatio=String(ratio);
+    const context=cropCanvas.getContext('2d');
+    if(!context)throw Error('Photo crop is unavailable in this browser.');
+    const fitScale=Math.max(cropCanvas.width/cropImage.naturalWidth,cropCanvas.height/cropImage.naturalHeight),scale=fitScale*cropZoom;
+    const width=cropImage.naturalWidth*scale,height=cropImage.naturalHeight*scale;
+    const factor=cropCanvas.width/cropStage.clientWidth;
+    let left=(cropCanvas.width-width)/2+cropOffsetX*factor,top=(cropCanvas.height-height)/2+cropOffsetY*factor;
+    left=Math.max(cropCanvas.width-width,Math.min(0,left));top=Math.max(cropCanvas.height-height,Math.min(0,top));
+    context.clearRect(0,0,cropCanvas.width,cropCanvas.height);
+    context.drawImage(cropImage,left,top,width,height);
+  }
+  function closeCrop(){
+    if(photoCropDialog.open)photoCropDialog.close();
+    else if(cropUrl)URL.revokeObjectURL(cropUrl);
+    cropUrl=null;cropImage=null;cropDrag=null;cropSlot=-1;
+  }
+  async function openCrop(index,fileOrItem){
+    let file;
+    if(fileOrItem instanceof File)file=fileOrItem;
+    else{
+      const response=await fetch(fileOrItem.previewUrl||fileOrItem.url||fileOrItem.data);
+      if(!response.ok)throw Error('Could not load this photo. Try uploading it again.');
+      file=await response.blob();
+    }
+    cropSlot=index;cropUrl=URL.createObjectURL(file);cropZoom=1;cropOffsetX=0;cropOffsetY=0;cropZoomInput.value='1';
+    cropImage=await new Promise((resolve,reject)=>{
+      const image=new Image();image.onload=()=>resolve(image);image.onerror=()=>reject(Error('Could not open this photo.'));image.src=cropUrl;
+    });
+    document.querySelector('#crop-title').textContent='Adjust photo '+(index+1);
+    document.querySelector('#crop-status').textContent='';
+    document.querySelector('#crop-save').disabled=false;
+    photoCropDialog.showModal();drawCrop();
+  }
+  photoCropDialog.addEventListener('close',()=>{
+    if(cropUrl)URL.revokeObjectURL(cropUrl);
+    cropUrl=null;cropImage=null;cropDrag=null;cropSlot=-1;
+  });
+  on('crop-cancel',closeCrop);
+  cropZoomInput.oninput=()=>{cropZoom=Number(cropZoomInput.value);drawCrop();};
+  cropStage.onpointerdown=e=>{
+    if(!cropImage)return;
+    cropDrag={x:e.clientX,y:e.clientY,offsetX:cropOffsetX,offsetY:cropOffsetY};
+    cropStage.setPointerCapture(e.pointerId);
+  };
+  cropStage.onpointermove=e=>{
+    if(!cropDrag)return;
+    cropOffsetX=cropDrag.offsetX+e.clientX-cropDrag.x;cropOffsetY=cropDrag.offsetY+e.clientY-cropDrag.y;drawCrop();
+  };
+  cropStage.onpointerup=()=>{cropDrag=null;};
+  document.querySelector('#crop-save').onclick=async()=>{
+    const control=document.querySelector('#crop-save'),status=document.querySelector('#crop-status');
+    if(!cropImage||cropSlot<0)return;
+    control.disabled=true;reading++;saveButton().disabled=true;
+    try{
+      drawCrop();
+      const blob=await new Promise(resolve=>cropCanvas.toBlob(resolve,'image/jpeg',.9));
+      if(!blob)throw Error('Could not create the cropped photo.');
+      const entry={...await uploadMedia(blob,'photo'),previewUrl:URL.createObjectURL(blob),caption:photoSlots[cropSlot]?.caption||''};
+      photoSlots[cropSlot]=entry;
+      notice.textContent='Crop saved to the slot. Save the gift to apply it.';
+      closeCrop();renderPhotoSlots();
+    }catch(err){status.textContent=err.message;control.disabled=false;}
+    finally{if(!--reading)saveButton().disabled=false;}
+  };
   function renderPhotoSlots(){
     const container=document.querySelector('#photo-slots');
-    container.innerHTML=photoSlots.map((item,index)=>'<div class="photo-slot"><label>Photo '+(index+1)+'<input id="photo-'+index+'" type="file" accept="'+imageTypes+'"></label><div class="slot-preview">'+(item?'<img src="'+esc(item.url||item.data)+'" alt="Photo slot '+(index+1)+' preview"><button type="button" data-remove-photo="'+index+'">Remove</button>':'<span>Empty slot</span>')+'</div></div>').join('');
+    container.innerHTML=photoSlots.map((item,index)=>'<div class="photo-slot"><label>Photo '+(index+1)+'<input id="photo-'+index+'" type="file" accept="'+imageTypes+'"></label><div class="slot-preview">'+(item?'<img src="'+esc(item.previewUrl||item.url||item.data)+'" alt="Photo slot '+(index+1)+' preview"><div class="slot-actions"><button type="button" data-edit-photo="'+index+'">Adjust crop</button><button type="button" data-remove-photo="'+index+'">Remove</button></div>':'<span>Empty slot</span>')+'</div></div>').join('');
     photoSlots.forEach((_,index)=>{
       document.querySelector('#photo-'+index).onchange=async e=>{
         const picked=e.target.files[0];e.target.value='';
         if(!picked)return;
-        reading++;saveButton().disabled=true;
-        try{
-          if(picked.size>5_900_000)throw Error('Each upload must be under 6 MB.');
-          const entry={...await uploadMedia(picked,'photo'),caption:photoSlots[index]?.caption||''};
-          photoSlots[index]=entry;notice.textContent='Upload ready. Save to apply it.';renderPhotoSlots();
-        }catch(err){notice.textContent=err.message;}
-        finally{if(!--reading)saveButton().disabled=false;}
+        if(picked.size>5_900_000){notice.textContent='Each upload must be under 6 MB.';return;}
+        try{await openCrop(index,picked);}catch(err){notice.textContent=err.message;closeCrop();}
       };
     });
+    container.querySelectorAll('[data-edit-photo]').forEach(button=>button.onclick=async()=>{
+      const index=Number(button.dataset.editPhoto);
+      try{await openCrop(index,photoSlots[index]);}catch(err){notice.textContent=err.message;closeCrop();}
+    });
     container.querySelectorAll('[data-remove-photo]').forEach(button=>button.onclick=()=>{
-      photoSlots[Number(button.dataset.removePhoto)]=null;
+      const index=Number(button.dataset.removePhoto);
+      if(photoSlots[index]?.previewUrl)URL.revokeObjectURL(photoSlots[index].previewUrl);
+      photoSlots[index]=null;
       notice.textContent='Photo removed. Save to apply it.';renderPhotoSlots();
     });
   }
@@ -207,23 +287,48 @@ function edit(gift,link){
   }
   function rows(){
     const list=document.querySelector('#music-list');
-    list.innerHTML=gift.music?'<div class="upload-row"><span>Music uploaded</span><button type="button" data-remove-music aria-label="Remove music">×</button></div>':'';
-    list.querySelector('[data-remove-music]')?.addEventListener('click',()=>{gift.music=null;rows();});
+    const source=pendingMusicUrl||musicPreviewUrl;
+    list.innerHTML=(source?'<div class="music-review"><audio controls preload="metadata" src="'+esc(source)+'">Your browser cannot preview this audio.</audio></div>':'')+(pendingMusicFile?'<p class="hint">Review the selected track, then save it to the gift.</p><div class="music-actions"><button type="button" class="primary" id="save-music">Save music</button><button type="button" class="soft" id="cancel-music">Cancel selection</button></div>':gift.music?'<p class="hint">Music saved in this setup. Save the gift to apply changes.</p><button type="button" class="soft" id="remove-music">Remove music</button>':'<p class="hint">No music selected. Music is required before the finale can open.</p>');
+    on('save-music',savePendingMusic);
+    on('cancel-music',cancelPendingMusic);
+    on('remove-music',removeMusic);
+  }
+  function cancelPendingMusic(){
+    pendingMusicFile=null;
+    if(pendingMusicUrl)URL.revokeObjectURL(pendingMusicUrl);
+    pendingMusicUrl=null;rows();
+  }
+  function removeMusic(){
+    gift.music=null;pendingMusicFile=null;
+    if(pendingMusicUrl)URL.revokeObjectURL(pendingMusicUrl);
+    if(musicPreviewUrl?.startsWith('blob:'))URL.revokeObjectURL(musicPreviewUrl);
+    pendingMusicUrl=null;musicPreviewUrl=null;rows();notice.textContent='Music removed. Save the gift to apply changes.';
+  }
+  async function savePendingMusic(){
+    if(!pendingMusicFile)return;
+    const control=document.querySelector('#save-music'),selectedFile=pendingMusicFile,previewUrl=pendingMusicUrl;
+    control.disabled=true;reading++;saveButton().disabled=true;
+    try{
+      if(selectedFile.size>5_900_000)throw Error('Each upload must be under 6 MB.');
+      gift.music={...await uploadMedia(selectedFile,'music'),caption:''};
+      if(musicPreviewUrl?.startsWith('blob:'))URL.revokeObjectURL(musicPreviewUrl);
+      musicPreviewUrl=previewUrl;pendingMusicFile=null;pendingMusicUrl=null;
+      notice.textContent='Music saved to the setup. Save the gift to apply changes.';rows();
+    }catch(err){notice.textContent=err.message;control.disabled=false;}
+    finally{if(!--reading)saveButton().disabled=false;}
   }
   document.querySelector('#music').onchange=async e=>{
     const picked=e.target.files[0];e.target.value='';
     if(!picked)return;
-    reading++;saveButton().disabled=true;
-    try{
-      if(picked.size>5_900_000)throw Error('Each upload must be under 6 MB.');
-      gift.music={...await uploadMedia(picked,'music'),caption:''};
-      notice.textContent='Upload ready. Save to apply it.';rows();
-    }catch(err){notice.textContent=err.message;}
-    finally{if(!--reading)saveButton().disabled=false;}
+    if(picked.size>5_900_000){notice.textContent='Each upload must be under 6 MB.';return;}
+    if(pendingMusicUrl)URL.revokeObjectURL(pendingMusicUrl);
+    pendingMusicFile=picked;pendingMusicUrl=URL.createObjectURL(picked);
+    notice.textContent='Preview the selected music, then save it to the gift.';rows();
   };
   renderPhotoSlots();rows();
   form.onsubmit=async e=>{
     e.preventDefault();if(reading)return;
+    if(pendingMusicFile){notice.textContent='Preview and save the selected music before saving the gift.';document.querySelector('#save-music').focus();return;}
     saveButton().disabled=true;
     const fields=Object.fromEntries([...new FormData(form)].filter(([,v])=>typeof v==='string'));
     try{
@@ -231,9 +336,12 @@ function edit(gift,link){
       if(JSON.stringify(data).length>39_500_000)throw Error('Total uploads are too large. Use smaller photos or audio.');
       await request('/api/setup',data);
       const saved=await request('/api/setup');gift=saved.gift;
+      if(musicPreviewUrl?.startsWith('blob:'))URL.revokeObjectURL(musicPreviewUrl);
+      musicPreviewUrl=gift.music?.url||gift.music?.data||null;
+      photoSlots.forEach(item=>{if(item?.previewUrl)URL.revokeObjectURL(item.previewUrl);});
       photoSlots=[gift.cover,...gift.gallery].slice(0,6);
       while(photoSlots.length<6)photoSlots.push(null);
-      renderPhotoSlots();
+      renderPhotoSlots();rows();
       notice.textContent='Saved. Your share link is ready.';
     }catch(err){notice.textContent=err.message;}
     finally{saveButton().disabled=false;}

@@ -11,7 +11,7 @@ $env:ADMIN_PASSWORD = 'replace-with-your-own-long-password'
 node server.mjs
 ```
 
-Open http://127.0.0.1:3000/setup and sign in. The password must contain at least 12 characters. Set up the gift by choosing an envelope passcode date, uploading up to six photos (one per slot), and adding a letter. You can save the settings before uploading photos or music; music is required before the finale can open. Save, then use **Preview all screens** to try the full sequence or **Preview ending** to check the photos and letter. The guest link opens the envelope immediately; she enters the passcode date to access the gift. The preview layout adapts to phone screens.
+Open http://127.0.0.1:3000/setup and sign in. The password must contain at least 12 characters. Set up the gift by choosing an envelope passcode date, uploading up to six photos (one per slot), and adding a letter. Crop photos with drag and zoom, then save them into their slots. Preview music in Setup and save the selected track before saving the gift. You can save the settings before uploading photos or music; music is required before the finale can open. Save, then use **Preview all screens** to try the full sequence or **Preview ending** to check the photos and letter. The guest link opens the envelope immediately; she enters the passcode date to access the gift. The preview layout adapts to phone screens.
 
 ## Deploy to Cloudflare
 
