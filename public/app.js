@@ -36,7 +36,7 @@ function draw(){
     let count=0,showingMessage=false;const hearts=[...app.querySelectorAll('.heart')];
     const field=app.querySelector('.playfield');
     const move=()=>hearts.forEach(el=>{if(el.disabled||showingMessage)return;el.style.left=Math.round(Math.random()*Math.max(0,field.clientWidth-el.offsetWidth))+'px';el.style.top=Math.round(Math.random()*Math.max(0,field.clientHeight-el.offsetHeight))+'px';});
-    move();heartTimer=setInterval(move,850);
+    move();hearts.forEach((el,i)=>{if(i>0){el.disabled=true;el.classList.add('is-locked');}});heartTimer=setInterval(move,850);
     hearts.forEach((el,i)=>el.onclick=()=>{
       if(showingMessage)return;
       showingMessage=true;count++;
@@ -46,18 +46,16 @@ function draw(){
       const message=app.querySelector('.heart-message');
       message.classList.remove('is-fading');
       message.textContent=messages[i];
-      messageTimer=setTimeout(()=>{
-        message.classList.add('is-fading');
-        messageTimer=setTimeout(()=>{
-          message.textContent='';
-          if(count===3){
-            clearInterval(heartTimer);response(button('Aage chalein, madam ji? 😏💕'));document.querySelector('#next').focus();
-          }else{
-            showingMessage=false;
-            field.classList.remove('is-paused');
-          }
-        },650);
-      },15000);
+      const last=count===hearts.length;
+      document.querySelector('#response').innerHTML=button(last?'Aage chalein, madam ji? 😏💕':'Next heart 💘','heart-next');
+      if(last)clearInterval(heartTimer);
+      document.querySelector('#heart-next').focus();
+      on('heart-next',()=>{
+        message.textContent='';document.querySelector('#response').innerHTML='';
+        if(last){step=2;draw();return;}
+        showingMessage=false;field.classList.remove('is-paused');
+        hearts[count].classList.remove('is-locked');hearts[count].disabled=false;move();
+      });
     });
   }else if(step===2){
     render(title('Chalo, ab tumhari','baari! 😏🎮')+'<p>I know how much you love asking questions, but today you\'re the one getting tested. 😂💗</p><p>Dekhte hain meri Jaan ko hamari kahani kitni yaad hai. 👀</p>'+button('Challenge accepted 🎮','begin'));
