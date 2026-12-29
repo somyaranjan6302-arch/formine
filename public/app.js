@@ -48,8 +48,18 @@ function draw(){
       const container=document.querySelector('#give-up');
       if(!container)return;
       container.innerHTML='<p class="hint" role="status">Want to skip the heart game?</p>'+button('Give up and continue ➡️','give-up-hearts',true);
-      on('give-up-hearts',()=>{step=2;draw();});
-    },45_000);
+      on('give-up-hearts',()=>{
+        clearInterval(heartTimer);
+        showingMessage=true;
+        hearts.forEach(heart=>heart.disabled=true);
+        container.innerHTML='';
+        const message=app.querySelector('.heart-message');
+        message.classList.remove('is-fading');
+        message.textContent='Bas itne mein hi haar maan gayi? 😏😂';
+        document.querySelector('#response').innerHTML=button('Continue ➡️','give-up-continue');
+        on('give-up-continue',()=>{step=2;draw();});
+      });
+    },30_000);
     hearts.forEach((el,i)=>el.onclick=()=>{
       if(showingMessage)return;
       showingMessage=true;count++;freeze();
