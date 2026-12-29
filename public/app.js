@@ -36,10 +36,11 @@ function draw(){
     let count=0,showingMessage=false;const hearts=[...app.querySelectorAll('.heart')];
     const field=app.querySelector('.playfield');
     const move=()=>hearts.forEach(el=>{if(el.disabled||showingMessage)return;el.style.left=Math.round(Math.random()*Math.max(0,field.clientWidth-el.offsetWidth))+'px';el.style.top=Math.round(Math.random()*Math.max(0,field.clientHeight-el.offsetHeight))+'px';});
+    const freeze=()=>{const bounds=field.getBoundingClientRect();hearts.forEach(el=>{const box=el.getBoundingClientRect();el.style.transition='none';el.style.left=(box.left-bounds.left)+'px';el.style.top=(box.top-bounds.top)+'px';});};
     move();hearts.forEach((el,i)=>{if(i>0){el.disabled=true;el.classList.add('is-locked');}});heartTimer=setInterval(move,850);
     hearts.forEach((el,i)=>el.onclick=()=>{
       if(showingMessage)return;
-      showingMessage=true;count++;
+      showingMessage=true;count++;freeze();
       field.classList.add('is-paused');
       el.disabled=true;
       el.textContent='♥';
@@ -53,7 +54,7 @@ function draw(){
       on('heart-next',()=>{
         message.textContent='';document.querySelector('#response').innerHTML='';
         if(last){step=2;draw();return;}
-        showingMessage=false;field.classList.remove('is-paused');
+        showingMessage=false;field.classList.remove('is-paused');hearts[count].style.transition='';
         hearts[count].classList.remove('is-locked');hearts[count].disabled=false;move();
       });
     });
