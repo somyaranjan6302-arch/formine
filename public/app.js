@@ -137,7 +137,7 @@ function finale(gift){
     on('music',playMusic);
   }
   function boardMarkup(){
-    return '<div class="scrapbook-hearts" aria-hidden="true">'+Array.from({length:8},()=>'<i>♥</i>').join('')+'</div><div class="scrapbook-note"><span class="note-pin"></span><p>Happy Birthday Honeyyyyyyyyyyyyyyy</p></div><div id="photo-collage" class="photo-collage" tabindex="0" aria-label="Birthday photo collage"></div><div id="gallery-controls" class="scrapbook-controls"></div>'+musicControl;
+    return '<div class="scrapbook-hearts" aria-hidden="true">'+Array.from({length:8},()=>'<i>♥</i>').join('')+'</div><div class="scrapbook-note"><span class="note-pin"></span><p>Happy Birthday Honeyyyyyyyyyyyyyyy 😘😘😘😘😘😘😘😘😘😘😘😘😘😘😘😘😘😘😘😘😘😘😁😁😁😁😁😁😁😁😁😁😁</p></div><div id="photo-collage" class="photo-collage" tabindex="0" aria-label="Birthday photo collage"></div><div id="gallery-controls" class="scrapbook-controls"></div>'+musicControl;
   }
   function photo(){
     panel.innerHTML=boardMarkup();
