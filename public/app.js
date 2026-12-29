@@ -1,7 +1,7 @@
 ﻿const app=document.querySelector('#app'), tools=document.querySelector('#tools');
 const preview=location.pathname==='/preview', api='/api'+location.pathname;
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-let status, step=0, heartTimer, messageTimer, audio, candleAudio, version=0, quizQuestion=0, quizWrong=0;
+let status, step=0, heartTimer, messageTimer, audio, candleAudio, preloadedAudio, preloadedImages=[], version=0, quizQuestion=0, quizWrong=0;
 async function request(path,data){
   const res=await fetch(path,data===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
   const result=await res.json(); if(!res.ok)throw Error(result.error); return result;
@@ -11,6 +11,7 @@ const on=(id,fn)=>{const el=document.getElementById(id);if(el)el.onclick=fn;};
 function render(html,kicker='',className=''){
   clearInterval(heartTimer);clearTimeout(messageTimer);document.body.classList.remove('blackout');
   if(candleAudio){candleAudio.pause();candleAudio=null;}
+  if(className!=='finale'){if(preloadedAudio){preloadedAudio.pause();preloadedAudio=null;}preloadedImages=[];}
   document.body.classList.toggle('finale-open',className==='finale');
   app.innerHTML='<section tabindex="-1" class="scene '+className+'">'+(kicker?'<div class="kicker">'+kicker+'</div>':'')+html+'</section>';
   app.firstElementChild.focus({preventScroll:true});window.scrollTo(0,0);
@@ -20,6 +21,10 @@ function header(){
 }
 const envelope=(label,id)=>'<button class="envelope" id="'+id+'" aria-label="'+label+'"><span class="flap"></span><span class="seal">♥</span><span class="address">'+label+'</span></button>';
 const title=(first,last)=>'<h1>'+first+'<em>'+last+'</em></h1>';
+function preloadFinale(gift){
+  preloadedImages=[gift.cover,...gift.gallery].filter(item=>item?.src).map(item=>{const image=new Image();image.decoding='async';image.src=item.src;return image;});
+  if(gift.music){preloadedAudio=new Audio(gift.music);preloadedAudio.preload='auto';preloadedAudio.load();}
+}
 function draw(){
   header();
   const next=()=>{step++;draw();};
@@ -128,6 +133,7 @@ function reveal(){
   let readyGift;
   request(api+'/finale').then(gift=>{
     readyGift=gift;
+    preloadFinale(gift);
     control.textContent='Show me my surprise 🎁';
     control.disabled=false;
   }).catch(err=>{
@@ -152,7 +158,7 @@ function finale(gift){
   render('<div id="polaroids" class="scrapbook"></div>','', 'finale');
   const panel=document.querySelector('#polaroids');
   const musicControl='<div class="scrapbook-music"><button type="button" class="soft" id="music" hidden>Tap to play music</button></div>';
-  audio=new Audio(gift.music);audio.loop=true;audio.preload='auto';
+  audio=preloadedAudio||new Audio(gift.music);preloadedAudio=null;preloadedImages=[];audio.loop=true;audio.preload='auto';
   function bindMusic(){
     if(!audio)return;
     const play=document.querySelector('#music');
@@ -202,6 +208,7 @@ function edit(gift,link){
   while(photoSlots.length<6)photoSlots.push(null);
   render(title('Wrap her','birthday gift.')+'<form id="edit"><div class="grid">'+field('Her name','name')+field('Nickname','nickname')+'<label>Envelope password (choose a date)<input name="passcode" type="date" value="'+esc(gift.passcode||'2006-12-06')+'" required></label></div><p class="hint">The share link opens the envelope immediately. Only someone with the passcode date can open the surprise. Save the settings now and add photos or music later; music is required before the finale can open.</p><fieldset><legend>Photos</legend><p class="hint">Choose a photo, drag to position, adjust zoom, then save the crop for each slot.</p><div id="photo-slots" class="photo-slots"></div></fieldset><label>Birthday letter<textarea name="letter" rows="7" maxlength="15000">'+esc(gift.letter)+'</textarea></label><label>Sign-off<input name="signoff" maxlength="100" value="'+esc(gift.signoff)+'"></label><fieldset><legend>Music</legend>'+file('Choose music (up to 20 MB) to preview or replace (required for the finale)','music','audio/mpeg,audio/mp4,audio/ogg,audio/wav,audio/webm')+'<div id="music-list"></div></fieldset><fieldset><legend>Candle music</legend><p class="hint">Optional: This track plays automatically when the birthday wish screen opens.</p>'+file('Choose candle music (up to 20 MB)','candle-music','audio/mpeg,audio/mp4,audio/ogg,audio/wav,audio/webm')+'<div id="candle-music-list"></div></fieldset><div class="actions"><button class="primary">Save gift</button><a class="soft" href="/preview">Preview all screens</a><a class="soft" href="/preview?finale=1">Preview ending</a></div><p id="notice" role="status"></p></form><div class="share"><label>Your share link<input id="share" readonly value="'+esc(location.origin+link)+'"></label>'+button('Copy link','copy',true)+'</div><dialog id="crop-dialog" class="crop-dialog" aria-labelledby="crop-title"><div class="crop-content"><h2 id="crop-title">Adjust photo</h2><p class="hint">Drag the photo to position it. Use the slider to zoom.</p><div id="crop-stage" class="crop-stage" aria-label="Crop preview; drag to adjust position"><canvas id="crop-canvas"></canvas></div><label class="crop-zoom">Zoom<input id="crop-zoom" type="range" min="1" max="3" step="0.01" value="1"></label><p id="crop-status" role="status"></p><div class="crop-actions"><button type="button" class="soft" id="crop-cancel">Cancel</button><button type="button" class="primary" id="crop-save">Save crop</button></div></div></dialog>','PRIVATE SETUP','setup');
   const form=document.querySelector('#edit'), notice=document.querySelector('#notice');
+  form.querySelector('p.hint').textContent=gift.candleMusic?'Only the birthday letter is editable. Photos and music remain private and fixed.':'The birthday letter is editable. Add and save the candle track once to lock the remaining media.';
   on('copy',async()=>{try{await navigator.clipboard.writeText(document.querySelector('#share').value);notice.textContent='Link copied.';}catch{document.querySelector('#share').select();notice.textContent='Select and copy the highlighted link.';}});
   let reading=0;
   const photoCropDialog=document.querySelector('#crop-dialog'),cropStage=document.querySelector('#crop-stage'),cropCanvas=document.querySelector('#crop-canvas'),cropZoomInput=document.querySelector('#crop-zoom');
@@ -210,6 +217,14 @@ function edit(gift,link){
   let pendingMusicFile=null,pendingMusicUrl=null,musicPreviewUrl=gift.music?.url||gift.music?.data||null;
   let pendingCandleMusicFile=null,pendingCandleMusicUrl=null,candleMusicPreviewUrl=gift.candleMusic?.url||gift.candleMusic?.data||null;
   function saveButton(){return form.querySelector('button[type="submit"], .actions button');}
+  function lockFixedFields(){
+    const candleTrackNeeded=!gift.candleMusic;
+    form.querySelectorAll('input,textarea,button').forEach(control=>{
+      if(control.name==='letter'||control.type==='submit')return;
+      if(candleTrackNeeded&&(control.id==='candle-music'||control.closest('#candle-music-list')))return;
+      control.disabled=true;
+    });
+  }
   function cropRatio(index){
     const boardWidth=Math.min(window.innerWidth,560),boardHeight=window.innerHeight;
     return Math.max(.5,Math.min(2.5,(boardWidth*cropWidths[index]-10)/(boardHeight*cropHeights[index]-25)));
@@ -394,7 +409,7 @@ function edit(gift,link){
     pendingCandleMusicFile=picked;pendingCandleMusicUrl=URL.createObjectURL(picked);
     notice.textContent='Preview the selected candle music, then save it.';candleMusicRows();
   };
-  renderPhotoSlots();rows();candleMusicRows();
+  renderPhotoSlots();rows();candleMusicRows();lockFixedFields();
   form.onsubmit=async e=>{
     e.preventDefault();if(reading)return;
     if(pendingMusicFile||pendingCandleMusicFile){const control=document.querySelector(pendingMusicFile?'#save-music':'#save-candle-music');notice.textContent='Preview and save the selected music before saving the gift.';control.focus();return;}
@@ -412,7 +427,7 @@ function edit(gift,link){
       photoSlots.forEach(item=>{if(item?.previewUrl)URL.revokeObjectURL(item.previewUrl);});
       photoSlots=[gift.cover,...gift.gallery].slice(0,6);
       while(photoSlots.length<6)photoSlots.push(null);
-      renderPhotoSlots();rows();candleMusicRows();
+      renderPhotoSlots();rows();candleMusicRows();lockFixedFields();
       notice.textContent='Saved. Your share link is ready.';
     }catch(err){notice.textContent=err.message;}
     finally{saveButton().disabled=false;}

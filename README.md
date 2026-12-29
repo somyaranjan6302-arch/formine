@@ -11,7 +11,7 @@ $env:ADMIN_PASSWORD = 'replace-with-your-own-long-password'
 node server.mjs
 ```
 
-Open http://127.0.0.1:3000/setup and sign in. The password must contain at least 12 characters. Set up the gift by choosing an envelope passcode date, uploading up to six photos (one per slot), and adding a letter. Crop photos with drag and zoom, then save them into their slots. Preview music in Setup and save each selected track before saving the gift. The main music is required before the finale can open; optional candle music starts automatically on the birthday wish screen. Save, then use **Preview all screens** to try the full sequence or **Preview ending** to check the photos and letter. The guest link opens the envelope immediately; she enters the passcode date to access the gift. The preview layout adapts to phone screens.
+Open http://127.0.0.1:3000/setup and sign in. In this configured gift, photos and the main music are fixed in private media storage, and only the birthday letter is editable. If candle music has not been saved yet, Setup allows a one-time upload; that track then plays automatically on the birthday wish screen. The finale preloads its photos and music while the surprise introduction is shown. Use **Preview all screens** to try the full sequence or **Preview ending** to check the photos and letter. The guest link opens the envelope immediately; she enters the passcode date to access the gift. The preview layout adapts to phone screens.
 
 ## Deploy to Cloudflare
 
@@ -50,7 +50,7 @@ npx wrangler deploy
 
 The deploy output includes the public `workers.dev` address. Open its **/setup** page, sign in with **ADMIN_PASSWORD**, configure the gift, and copy **Your share link**. There is no countdown; the envelope opens whenever the recipient visits and enters the passcode. The recipient needs both the share link and passcode date.
 
-The first hosted gift is configured separately from the local **.birthday-data** store. Re-enter private letter/passcode settings in the hosted Setup page and upload photos and both music tracks there. KV stores individual files; D1 stores the gift settings and media references. KV's free plan has a 25 MiB maximum per value and 1,000 writes per day; photos are limited to 5.9 MB and each music track to 20 MB per upload.
+The first hosted gift is configured separately from the local **.birthday-data** store. KV stores individual files; D1 stores the gift settings and media references. KV's free plan has a 25 MiB maximum per value and 1,000 writes per day; photos are limited to 5.9 MB and each music track to 20 MB per upload.
 
 ## Deploy the Node server
 
