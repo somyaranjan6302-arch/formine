@@ -102,7 +102,7 @@ function draw(){
   }else reveal();
 }
 function reveal(){
-  render('<div class="emblem">♡</div>'+title('THE LITTLE SECRET','🤫💖')+'<p>Surpriseeeeeee! 🥳🎉</p><p>I made something special for my favourite human, my happiness and my whole world. 🌍❤️</p><p>Itni mehnat ki hai madam ke liye… ab toh ek kiss banti hai. 😏😘</p>'+button('Preparing your surprise…','final')+'<p id="final-status" role="status"></p>');
+  render('<div class="emblem">♡</div>'+title('THE LITTLE SECRET','🤫💖')+'<p>Surpriseeeeeee! 🥳🎉</p><p>Itni mehnat ki hai madam ke liye… ab toh ek kiss banti hai. 😏😘</p>'+button('Preparing your surprise…','final')+'<p id="final-status" role="status"></p>');
   const control=document.querySelector('#final');
   control.disabled=true;
   let readyGift;
