@@ -1,7 +1,7 @@
 ﻿const app=document.querySelector('#app'), tools=document.querySelector('#tools');
 const preview=location.pathname==='/preview', api='/api'+location.pathname;
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-let status, step=0, heartTimer, messageTimer, audio, candleAudio, preloadedAudio, preloadedImages=[], version=0, quizQuestion=0, quizWrong=0;
+let status, step=0, heartTimer, giveUpTimer, messageTimer, audio, candleAudio, preloadedAudio, preloadedImages=[], version=0, quizQuestion=0, quizWrong=0;
 async function request(path,data){
   const res=await fetch(path,data===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
   const result=await res.json(); if(!res.ok)throw Error(result.error); return result;
@@ -9,7 +9,7 @@ async function request(path,data){
 const button=(text,id='next',soft=false)=>'<button type="button" class="'+(soft?'soft':'primary')+'" id="'+id+'">'+text+'</button>';
 const on=(id,fn)=>{const el=document.getElementById(id);if(el)el.onclick=fn;};
 function render(html,kicker='',className=''){
-  clearInterval(heartTimer);clearTimeout(messageTimer);document.body.classList.remove('blackout');
+  clearInterval(heartTimer);clearTimeout(giveUpTimer);clearTimeout(messageTimer);document.body.classList.remove('blackout');
   if(candleAudio){candleAudio.pause();candleAudio=null;}
   if(className!=='finale'){if(preloadedAudio){preloadedAudio.pause();preloadedAudio=null;}preloadedImages=[];}
   document.body.classList.toggle('finale-open',className==='finale');
@@ -38,12 +38,18 @@ function draw(){
       'I love how crazy and silly we can be together. 😂💗\n\nOur random conversations deserve their own comedy show. 🤣\n\nWaise pagal toh tum pehle se thi, bas ab main bhi tumhare saath pagal ho gaya hoon. 😭😂❤️',
       'Even the most ordinary moments become special when I\'m with you. 🥰✨\n\nKabhi kabhi lagta hai, bas tumse baatein karta rahun aur waqt thoda dheere chale. 🥺🫶'
     ];
-    render(title('Catch my heart,','if you can! 💘')+'<div class="playfield">'+messages.map((_,i)=>'<button class="heart" aria-label="Catch heart '+(i+1)+'">♥</button>').join('')+'</div><p class="heart-message" aria-live="polite" aria-atomic="true"></p><div id="response"></div>');
+    render(title('Catch my heart,','if you can! 💘')+'<div class="playfield">'+messages.map((_,i)=>'<button class="heart" aria-label="Catch heart '+(i+1)+'">♥</button>').join('')+'</div><p class="heart-message" aria-live="polite" aria-atomic="true"></p><div id="response"></div><div id="give-up"></div>');
     let count=0,showingMessage=false;const hearts=[...app.querySelectorAll('.heart')];
     const field=app.querySelector('.playfield');
     const move=()=>hearts.forEach(el=>{if(el.disabled||showingMessage)return;el.style.left=Math.round(Math.random()*Math.max(0,field.clientWidth-el.offsetWidth))+'px';el.style.top=Math.round(Math.random()*Math.max(0,field.clientHeight-el.offsetHeight))+'px';});
     const freeze=()=>{const bounds=field.getBoundingClientRect();hearts.forEach(el=>{const box=el.getBoundingClientRect();el.style.transition='none';el.style.left=(box.left-bounds.left)+'px';el.style.top=(box.top-bounds.top)+'px';});};
-    move();hearts.forEach((el,i)=>{if(i>0){el.disabled=true;el.classList.add('is-locked');}});heartTimer=setInterval(move,450);
+    move();hearts.forEach((el,i)=>{if(i>0){el.disabled=true;el.classList.add('is-locked');}});heartTimer=setInterval(move,650);
+    giveUpTimer=setTimeout(()=>{
+      const container=document.querySelector('#give-up');
+      if(!container)return;
+      container.innerHTML='<p class="hint" role="status">Want to skip the heart game?</p>'+button('Give up and continue ➡️','give-up-hearts',true);
+      on('give-up-hearts',()=>{step=2;draw();});
+    },45_000);
     hearts.forEach((el,i)=>el.onclick=()=>{
       if(showingMessage)return;
       showingMessage=true;count++;freeze();
@@ -55,7 +61,7 @@ function draw(){
       message.textContent=messages[i];
       const last=count===hearts.length;
       document.querySelector('#response').innerHTML=button(last?'Aage chalein, madam ji? 😏💕':'Next heart 💘','heart-next');
-      if(last)clearInterval(heartTimer);
+      if(last){clearInterval(heartTimer);clearTimeout(giveUpTimer);}
       document.querySelector('#heart-next').focus();
       on('heart-next',()=>{
         message.textContent='';document.querySelector('#response').innerHTML='';
