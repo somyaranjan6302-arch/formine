@@ -1,0 +1,25 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "one-little-secret",
+  "main": "./worker.mjs",
+  "compatibility_date": "2026-12-29",
+  "workers_dev": true,
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS",
+    "run_worker_first": true
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "one-little-secret",
+      "database_id": "7bea9acb-c729-4da8-85f9-cdbd7879a7bb"
+    }
+  ],
+  "kv_namespaces": [
+    {
+      "binding": "MEDIA",
+      "id": "bb10df74ab9a491b9145fc34cd26e12c"
+    }
+  ]
+}

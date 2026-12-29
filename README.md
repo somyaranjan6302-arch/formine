@@ -11,11 +11,50 @@ $env:ADMIN_PASSWORD = 'replace-with-your-own-long-password'
 node server.mjs
 ```
 
-Open http://127.0.0.1:3000/setup and sign in. The password must contain at least 12 characters. Set up the gift by choosing an envelope passcode date, uploading up to six photos (one per slot), adding a letter, and uploading music (required). Save, then use **Preview all screens** to try the full sequence or **Preview ending** to check the photos and letter. The guest link opens the envelope immediately; she enters the passcode date to access the gift. The preview layout adapts to phone screens.
+Open http://127.0.0.1:3000/setup and sign in. The password must contain at least 12 characters. Set up the gift by choosing an envelope passcode date, uploading up to six photos (one per slot), and adding a letter. You can save the settings before uploading photos or music; music is required before the finale can open. Save, then use **Preview all screens** to try the full sequence or **Preview ending** to check the photos and letter. The guest link opens the envelope immediately; she enters the passcode date to access the gift. The preview layout adapts to phone screens.
 
-## Share across phones
+## Deploy to Cloudflare
 
-The local URL is for previews on this computer. To share the gift, run the same app on a Node.js host or a Docker host with HTTPS and a persistent disk. Configure these environment variables on the host:
+The Cloudflare Worker uses free D1 for gift settings and free Workers KV for photos and music, avoiding R2 billing setup. Cloudflare storage starts empty: enter your letter, envelope passcode, and other settings in the hosted **/setup** page. The built-in questions are part of the app. Do not upload **.birthday-data** or put private gift data in the public GitHub repository.
+
+Use Node.js 24 or newer. From this folder, install dependencies and authenticate Wrangler:
+
+```powershell
+npm install
+npx wrangler login
+```
+
+Create the D1 database:
+
+```powershell
+npx wrangler d1 create one-little-secret
+```
+
+Copy the `database_id` from the D1 command into the D1 entry in **wrangler.jsonc**. Create a KV namespace for media:
+
+```powershell
+npx wrangler kv namespace create one-little-secret-media
+```
+
+Copy the returned namespace ID into the **MEDIA** entry under `kv_namespaces` in **wrangler.jsonc**. Then apply the schema:
+
+```powershell
+npx wrangler d1 migrations apply one-little-secret --remote
+```
+
+Set three secrets before deploying: **ADMIN_PASSWORD** (a private setup password of at least 12 characters), **COOKIE_SECRET** (at least 32 random characters), and **SHARE_TOKEN** (exactly 48 lowercase hexadecimal characters). Keep these values private; use Wrangler's secret prompts or the Cloudflare dashboard rather than committing them. Finally run:
+
+```powershell
+npx wrangler deploy
+```
+
+The deploy output includes the public `workers.dev` address. Open its **/setup** page, sign in with **ADMIN_PASSWORD**, configure the gift, and copy **Your share link**. There is no countdown; the envelope opens whenever the recipient visits and enters the passcode. The recipient needs both the share link and passcode date.
+
+The first hosted gift is configured separately from the local **.birthday-data** store. Re-enter private letter/passcode settings in the hosted Setup page and upload photos/music there. KV stores individual files; D1 stores the gift settings and media references. KV's free plan has a 25 MiB maximum per value and 1,000 writes per day; each upload is limited to 5.9 MB.
+
+## Deploy the Node server
+
+The local URL is for previews on this computer. To share the gift using the Node server, run it on a Node.js host or Docker host with HTTPS and a persistent disk. Configure these environment variables on the host:
 
 | Variable | Value |
 | --- | --- |
@@ -32,4 +71,3 @@ To move the configured gift from your computer, stop the server and copy the con
 
 The included Dockerfile can be deployed as a Render Web Service. Push the app files to a private repository without **.birthday-data**, create a Docker Web Service from that repository, and attach a persistent disk mounted at **/data**. Set **ADMIN_PASSWORD** to a private password of at least 12 characters; the Dockerfile already sets **NODE_ENV=production** and **DATA_DIR=/data**. Render persistent disks require a paid service. After deployment, open **/setup** on the HTTPS address and configure the gift there. See Render's [Docker deployment](https://render.com/docs/docker) and [persistent disk](https://render.com/docs/disks) guides.
 
-Cloudflare Pages/Workers cannot run this server as-is: it uses Node.js SQLite and a persistent local directory. Using those products would require replacing the server's storage/backend. Avoid uploading **.birthday-data** to a public repository.

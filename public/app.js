@@ -172,14 +172,14 @@ function edit(gift,link){
   const file=(label,id,accept)=>'<label>'+label+'<input id="'+id+'" type="file" accept="'+accept+'"></label>';
   let photoSlots=[gift.cover,...(gift.gallery||[])].slice(0,6);
   while(photoSlots.length<6)photoSlots.push(null);
-  render(title('Wrap her','birthday gift.')+'<form id="edit"><div class="grid">'+field('Her name','name')+field('Nickname','nickname')+'<label>Envelope password (choose a date)<input name="passcode" type="date" value="'+esc(gift.passcode||'2006-12-06')+'" required></label></div><p class="hint">The share link opens the envelope immediately. Only someone with the passcode date can open the surprise. Preview the gift before sharing it.</p><fieldset><legend>Photos</legend><p class="hint">Upload one photo into each of these six slots.</p><div id="photo-slots" class="photo-slots"></div></fieldset><label>Birthday letter<textarea name="letter" rows="7" maxlength="15000">'+esc(gift.letter)+'</textarea></label><label>Sign-off<input name="signoff" maxlength="100" value="'+esc(gift.signoff)+'"></label><fieldset><legend>Music</legend>'+file('Upload required music','music','audio/mpeg,audio/mp4,audio/ogg,audio/wav,audio/webm')+'<div id="music-list"></div></fieldset><div class="actions"><button class="primary">Save gift</button><a class="soft" href="/preview">Preview all screens</a><a class="soft" href="/preview?finale=1">Preview ending</a></div><p id="notice" role="status"></p></form><div class="share"><label>Your share link<input id="share" readonly value="'+esc(location.origin+link)+'"></label>'+button('Copy link','copy',true)+'</div>','PRIVATE SETUP','setup');
+  render(title('Wrap her','birthday gift.')+'<form id="edit"><div class="grid">'+field('Her name','name')+field('Nickname','nickname')+'<label>Envelope password (choose a date)<input name="passcode" type="date" value="'+esc(gift.passcode||'2006-12-06')+'" required></label></div><p class="hint">The share link opens the envelope immediately. Only someone with the passcode date can open the surprise. Save the settings now and add photos or music later; music is required before the finale can open.</p><fieldset><legend>Photos</legend><p class="hint">Upload one photo into each of these six slots.</p><div id="photo-slots" class="photo-slots"></div></fieldset><label>Birthday letter<textarea name="letter" rows="7" maxlength="15000">'+esc(gift.letter)+'</textarea></label><label>Sign-off<input name="signoff" maxlength="100" value="'+esc(gift.signoff)+'"></label><fieldset><legend>Music</legend>'+file('Upload music (required for the finale)','music','audio/mpeg,audio/mp4,audio/ogg,audio/wav,audio/webm')+'<div id="music-list"></div></fieldset><div class="actions"><button class="primary">Save gift</button><a class="soft" href="/preview">Preview all screens</a><a class="soft" href="/preview?finale=1">Preview ending</a></div><p id="notice" role="status"></p></form><div class="share"><label>Your share link<input id="share" readonly value="'+esc(location.origin+link)+'"></label>'+button('Copy link','copy',true)+'</div>','PRIVATE SETUP','setup');
   const form=document.querySelector('#edit'), notice=document.querySelector('#notice');
   on('copy',async()=>{try{await navigator.clipboard.writeText(document.querySelector('#share').value);notice.textContent='Link copied.';}catch{document.querySelector('#share').select();notice.textContent='Select and copy the highlighted link.';}});
   let reading=0;
   function saveButton(){return form.querySelector('button[type="submit"], .actions button');}
   function renderPhotoSlots(){
     const container=document.querySelector('#photo-slots');
-    container.innerHTML=photoSlots.map((item,index)=>'<div class="photo-slot"><label>Photo '+(index+1)+'<input id="photo-'+index+'" type="file" accept="'+imageTypes+'"></label><div class="slot-preview">'+(item?'<img src="'+esc(item.data)+'" alt="Photo slot '+(index+1)+' preview"><button type="button" data-remove-photo="'+index+'">Remove</button>':'<span>Empty slot</span>')+'</div></div>').join('');
+    container.innerHTML=photoSlots.map((item,index)=>'<div class="photo-slot"><label>Photo '+(index+1)+'<input id="photo-'+index+'" type="file" accept="'+imageTypes+'"></label><div class="slot-preview">'+(item?'<img src="'+esc(item.url||item.data)+'" alt="Photo slot '+(index+1)+' preview"><button type="button" data-remove-photo="'+index+'">Remove</button>':'<span>Empty slot</span>')+'</div></div>').join('');
     photoSlots.forEach((_,index)=>{
       document.querySelector('#photo-'+index).onchange=async e=>{
         const picked=e.target.files[0];e.target.value='';
@@ -187,12 +187,7 @@ function edit(gift,link){
         reading++;saveButton().disabled=true;
         try{
           if(picked.size>5_900_000)throw Error('Each upload must be under 6 MB.');
-          const entry=await new Promise((resolve,reject)=>{
-            const reader=new FileReader();
-            reader.onload=()=>resolve({data:String(reader.result),caption:photoSlots[index]?.caption||''});
-            reader.onerror=()=>reject(Error('File could not be read.'));
-            reader.readAsDataURL(picked);
-          });
+          const entry={...await uploadMedia(picked,'photo'),caption:photoSlots[index]?.caption||''};
           photoSlots[index]=entry;notice.textContent='Upload ready. Save to apply it.';renderPhotoSlots();
         }catch(err){notice.textContent=err.message;}
         finally{if(!--reading)saveButton().disabled=false;}
@@ -202,6 +197,13 @@ function edit(gift,link){
       photoSlots[Number(button.dataset.removePhoto)]=null;
       notice.textContent='Photo removed. Save to apply it.';renderPhotoSlots();
     });
+  }
+  async function uploadMedia(file,kind){
+    const type=file.type.replace('audio/x-wav','audio/wav').replace('audio/x-m4a','audio/mp4');
+    const response=await fetch('/api/setup/upload?kind='+kind,{method:'POST',headers:{'Content-Type':type},body:file});
+    const result=await response.json();
+    if(!response.ok)throw Error(result.error||'Upload failed.');
+    return result;
   }
   function rows(){
     const list=document.querySelector('#music-list');
@@ -214,12 +216,7 @@ function edit(gift,link){
     reading++;saveButton().disabled=true;
     try{
       if(picked.size>5_900_000)throw Error('Each upload must be under 6 MB.');
-      gift.music=await new Promise((resolve,reject)=>{
-        const reader=new FileReader();
-        reader.onload=()=>resolve({data:String(reader.result).replace('data:audio/x-wav;','data:audio/wav;').replace('data:audio/x-m4a;','data:audio/mp4;'),caption:''});
-        reader.onerror=()=>reject(Error('File could not be read.'));
-        reader.readAsDataURL(picked);
-      });
+      gift.music={...await uploadMedia(picked,'music'),caption:''};
       notice.textContent='Upload ready. Save to apply it.';rows();
     }catch(err){notice.textContent=err.message;}
     finally{if(!--reading)saveButton().disabled=false;}
@@ -227,7 +224,6 @@ function edit(gift,link){
   renderPhotoSlots();rows();
   form.onsubmit=async e=>{
     e.preventDefault();if(reading)return;
-    if(!gift.music){notice.textContent='Upload music before saving the gift.';document.querySelector('#music').focus();return;}
     saveButton().disabled=true;
     const fields=Object.fromEntries([...new FormData(form)].filter(([,v])=>typeof v==='string'));
     try{

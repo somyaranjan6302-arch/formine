@@ -25,8 +25,8 @@ const guestSessions = new Map();
 const attempts = new Map();
 const prod = process.env.NODE_ENV === 'production';
 const staticFiles = new Map([['/app.js','text/javascript'], ['/style.css','text/css']]);
-const page = readFileSync(new URL('./index.html', import.meta.url));
-const assets = new Map([...staticFiles].map(([key,type]) => [key,[type,readFileSync(new URL('.'+key,import.meta.url))]]));
+const page = readFileSync(new URL('./public/index.html', import.meta.url));
+const assets = new Map([...staticFiles].map(([key,type]) => [key,[type,readFileSync(new URL('./public'+key,import.meta.url))]]));
 
 async function body(req, limit) {
   const chunks = [];
@@ -37,6 +37,16 @@ async function body(req, limit) {
     chunks.push(chunk);
   }
   return JSON.parse(Buffer.concat(chunks));
+}
+async function binaryBody(req, limit) {
+  const chunks = [];
+  let bytes = 0;
+  for await (const chunk of req) {
+    bytes += chunk.length;
+    if (bytes > limit) throw Error('Upload too large. Each file must be under 6 MB.');
+    chunks.push(chunk);
+  }
+  return Buffer.concat(chunks);
 }
 function settings(input) {
   const clean = (value, max) => String(value ?? '').trim().slice(0,max);
@@ -50,7 +60,6 @@ function settings(input) {
   if (!name || !nickname) throw Error('Enter her name and nickname.');
   if (!Array.isArray(input.gallery) || input.gallery.length>5) throw Error('Use the six photo slots provided in setup.');
   const music=media(input.music,true);
-  if(!music) throw Error('Upload music before saving the gift.');
   const passcode=clean(input.passcode,10);
   if(!/^\d{4}-\d{2}-\d{2}$/.test(passcode) || new Date(passcode+'T00:00:00Z').toISOString().slice(0,10)!==passcode) throw Error('Choose a valid envelope passcode date.');
   return { name,nickname,passcode,letter:clean(input.letter,15000),signoff:clean(input.signoff,100),cover:media(input.cover),gallery:input.gallery.map(item=>item?media(item):null),music };
@@ -77,7 +86,7 @@ const server = http.createServer(async (req,res)=>{
       if (previewPage && !admin) return fail(401,'Sign in at /setup first.');
       return reply(200,page,'text/html; charset=utf-8');
     }
-    if (req.method==='POST' && req.headers['content-type']!=='application/json') return fail(415,'Expected JSON.');
+    if (req.method==='POST' && path!=='/api/setup/upload' && req.headers['content-type']!=='application/json') return fail(415,'Expected JSON.');
     if (req.method==='POST' && path==='/api/login') {
       const ip=req.socket.remoteAddress, now=Date.now();
       let attempt=attempts.get(ip);
@@ -92,6 +101,16 @@ const server = http.createServer(async (req,res)=>{
       sessions.set(token,now+8*3600000);
       res.setHeader('Set-Cookie','birthday_session='+token+'; Path=/; HttpOnly; SameSite=Strict; Max-Age=28800'+(prod?'; Secure':''));
       return reply(200,{ok:true});
+    }
+    if (req.method==='POST' && path==='/api/setup/upload') {
+      if(!admin)return fail(401,'Sign in first.');
+      const kind=new URL(req.url,'http://localhost').searchParams.get('kind');
+      const type=String(req.headers['content-type']||'').toLowerCase().replace('audio/x-wav','audio/wav').replace('audio/x-m4a','audio/mp4');
+      const allowed=kind==='music'?/^audio\/(mpeg|mp4|ogg|wav|webm)$/.test(type):kind==='photo'&&/^image\/(jpeg|png|webp|gif)$/.test(type);
+      if(!allowed)return fail(415,'Choose a supported photo or audio file.');
+      const data=await binaryBody(req,5_900_000);
+      if(!data.length)return fail(400,'Choose a file to upload.');
+      return reply(200,{data:'data:'+type+';base64,'+data.toString('base64')});
     }
     if (path==='/api/setup' && ['GET','POST'].includes(req.method)) {
       if(!admin) return fail(401,'Sign in first.');
