@@ -55,16 +55,17 @@ function draw(){
         const container=document.querySelector('#give-up');
         if(!container)return;
         container.innerHTML='<p class="hint" role="status">Need a hand with this heart?</p>'+button('Give up this heart ➡️','give-up-hearts',true);
-        on('give-up-hearts',()=>showHeartMessage(true));
+        on('give-up-hearts',showHeartMessage);
       },20_000);
     };
-    const showHeartMessage=gaveUp=>{
+    const showHeartMessage=()=>{
       if(showingMessage)return;
       showingMessage=true;
       clearInterval(heartTimer);clearTimeout(giveUpTimer);
       freeze();
       field.classList.add('is-paused');
       heart.disabled=true;
+      document.querySelector('#give-up').innerHTML='';
       const message=app.querySelector('.heart-message');
       message.classList.remove('is-fading');
       const last=count===messages.length-1;
@@ -79,22 +80,10 @@ function draw(){
           startHeart();
         });
       };
-      if(gaveUp){
-        document.querySelector('#give-up').innerHTML='';
-        message.classList.add('is-taunt');
-        message.textContent='Bas itne mein hi haar gayi? 😏😂';
-        response.innerHTML='';
-        messageTimer=setTimeout(()=>{
-          message.classList.remove('is-taunt');
-          message.textContent=messages[count];
-          showContinueButton();
-        },1000);
-      }else{
-        message.textContent=messages[count];
-        showContinueButton();
-      }
+      message.textContent=messages[count];
+      showContinueButton();
     };
-    heart.onclick=()=>showHeartMessage(false);
+    heart.onclick=showHeartMessage;
     startHeart();
   }else if(step===2){
     render(title('Chalo, ab tumhari','baari! 😏🎮')+'<p>I know how much you love asking questions, but today you\'re the one getting tested. 😂💗</p><p>Dekhte hain meri Jaan ko hamari kahani kitni yaad hai. 👀</p>'+button('Challenge accepted 🎮','begin'));
