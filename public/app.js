@@ -24,11 +24,15 @@ function draw(){
   const next=()=>{step++;draw();};
   const response=html=>{document.querySelector('#response').innerHTML=html;on('next',next);};
   if(step===0){
-    render(title('A little something','for you.')+envelope('For '+esc(status.nickname)+' only 💌','open')+'<p id="hint">Tap the seal to open</p><div id="response"></div>');
-    on('open',()=>{const el=document.querySelector('#open');el.classList.add('opened');el.disabled=true;document.querySelector('#hint').hidden=true;response('<p>Enter the passcode date to open your surprise.</p><form id="unlock-form"><label>Unlock date<input name="passcode" type="date" required></label><button class="primary">Unlock the envelope</button><p id="pass-error" role="status"></p></form>');document.querySelector('[name="passcode"]').focus();document.querySelector('#unlock-form').onsubmit=async e=>{e.preventDefault();const submit=e.target.querySelector('button');submit.disabled=true;try{await request(api+'/passcode',{passcode:e.target.elements.passcode.value});step=1;draw();}catch(err){document.querySelector('#pass-error').textContent=err.message;submit.disabled=false;}};});
+    render(title('A little surprise for','my favourite person 💖')+'<p>Kuch toh special hai tumhare liye… 🤭</p><p>But pehle envelope unlock karna padega, madam ji. 😏🔐</p>'+envelope('Open your surprise 💌','open')+'<div id="response"></div>');
+    on('open',()=>{const el=document.querySelector('#open');el.classList.add('opened');el.disabled=true;response('<p>Enter the passcode date to open your surprise.</p><form id="unlock-form"><label>Unlock date<input name="passcode" type="date" required></label><button class="primary">Unlock the envelope</button><p id="pass-error" role="status"></p></form>');document.querySelector('[name="passcode"]').focus();document.querySelector('#unlock-form').onsubmit=async e=>{e.preventDefault();const submit=e.target.querySelector('button');submit.disabled=true;try{await request(api+'/passcode',{passcode:e.target.elements.passcode.value});step=1;draw();}catch(err){document.querySelector('#pass-error').textContent=err.message;submit.disabled=false;}};});
   }else if(step===1){
-    const messages=['Your smile makes my whole day.','I love how silly we can be together.','Every little moment feels better with you.'];
-    render(title('Catch my','heart.')+'<div class="playfield">'+messages.map((_,i)=>'<button class="heart" aria-label="Catch heart '+(i+1)+'">♥</button>').join('')+'</div><p class="heart-message" aria-live="polite" aria-atomic="true"></p><div id="response"></div>');
+    const messages=[
+      'You know what I absolutely love? Your smile. 🥹💗\n\nIt doesn\'t matter how bad my day is, one smile from you and suddenly everything feels better. 🫠❤️\n\nZara sa muskura diya karo yaar… kya pata kisi ka din achha ho jaaye. 😏🌸',
+      'I love how crazy and silly we can be together. 😂💗\n\nOur random conversations deserve their own comedy show. 🤣\n\nWaise pagal toh tum pehle se thi, bas ab main bhi tumhare saath pagal ho gaya hoon. 😭😂❤️',
+      'Even the most ordinary moments become special when I\'m with you. 🥰✨\n\nKabhi kabhi lagta hai, bas tumse baatein karta rahun aur waqt thoda dheere chale. 🥺🫶'
+    ];
+    render(title('Catch my heart,','if you can! 💘')+'<div class="playfield">'+messages.map((_,i)=>'<button class="heart" aria-label="Catch heart '+(i+1)+'">♥</button>').join('')+'</div><p class="heart-message" aria-live="polite" aria-atomic="true"></p><div id="response"></div>');
     let count=0,showingMessage=false;const hearts=[...app.querySelectorAll('.heart')];
     const field=app.querySelector('.playfield');
     const move=()=>hearts.forEach(el=>{if(el.disabled||showingMessage)return;el.style.left=Math.round(Math.random()*Math.max(0,field.clientWidth-el.offsetWidth))+'px';el.style.top=Math.round(Math.random()*Math.max(0,field.clientHeight-el.offsetHeight))+'px';});
@@ -47,30 +51,34 @@ function draw(){
         messageTimer=setTimeout(()=>{
           message.textContent='';
           if(count===3){
-            clearInterval(heartTimer);response(button('Continue'));document.querySelector('#next').focus();
+            clearInterval(heartTimer);response(button('Aage chalein, madam ji? 😏💕'));document.querySelector('#next').focus();
           }else{
             showingMessage=false;
             field.classList.remove('is-paused');
           }
         },650);
-      },2500);
+      },9000);
     });
   }else if(step===2){
-    render(title('Let’s play','a game!')+'<p>I know you love to ask questions, but this time you have to answer hehe.</p>'+button('Start the quiz','begin'));
+    render(title('Chalo, ab tumhari','baari! 😏🎮')+'<p>I know how much you love asking questions, but today you\'re the one getting tested. 😂💗</p><p>Dekhte hain meri Jaan ko hamari kahani kitni yaad hai. 👀</p>'+button('Challenge accepted 🎮','begin'));
     on('begin',()=>{quizQuestion=0;quizWrong=0;step=3;draw();});
   }else if(step===3){
     const questions=[
-      {text:'When did we start talking?',options:['7 Nov','8 Nov','11 Nov','10 Nov'],answer:1,correct:'You remember everything 💗, Love u Honeyyyyyyyyyyyyyyyyyyyyyyyyyyyy'},
-      {text:'When did we confess our feelings?',options:['21 Nov','22 Nov','23 Nov','24 Nov'],answer:1,correct:'That day became one of my favourites 💗'},
-      {text:'What do I love the most?',options:['Cricket','You','Games','Movies'],answer:1,correct:'Always you. No contest 💗'}
+      {text:'When did our beautiful story begin? 💖',options:['7 Nov','8 Nov','11 Nov','10 Nov'],answer:1,correct:'Awww, you remember! 🥹❤️\n\nMeri Jaan ko sab yaad hai. Love you Honeyyyyyyyyyyyyyyyyy! 😘💗'},
+      {text:'When did we finally confess our feelings? 🫣❤️',options:['21 Nov','22 Nov','23 Nov','24 Nov'],answer:1,correct:'That day will always have a special place in my heart. 🥹💞\n\nAur us din meri smile dekhne layak thi. 🤭❤️'},
+      {text:'What do I love the most? 😏',options:['Cricket 🏏','You 🥰','Games 🎮','Movies 🎬'],answer:1,correct:'Obviously YOU! 😘❤️\n\nCricket is my favourite game, but you\'re my favourite person.\n\nCompetition hi nahi hai, madam ji. 😏🫶'}
     ];
-    const funny=['Nope! My heart says try another one 😄','Not that one—one less choice for you!','Last option standing. You’ve got this!'];
+    const funny=['Arey madam ji, thoda dhyaan se! 😂💗','Itni jaldi bhool gayi mujhe? 🥺😂','Galat jawab! Ek aur chance meri Jaan. 😏💕','Last chance… ab toh sahi bata do! 😂❤️'];
     const q=questions[quizQuestion];
-    render(title('A very serious','quiz.')+'<p class="question-number">Question '+(quizQuestion+1)+' of 3</p><p class="question">'+q.text+'</p><div class="choices">'+q.options.map((text,i)=>'<button class="choice" data-answer="'+i+'">'+text+'</button>').join('')+'</div><p id="quiz-feedback" role="status"></p><div id="response"></div>');
-    app.querySelectorAll('.choice').forEach(el=>el.onclick=()=>{const choice=Number(el.dataset.answer);el.disabled=true;if(choice===q.answer){app.querySelectorAll('.choice').forEach(option=>option.disabled=true);app.querySelector('#quiz-feedback').textContent=q.correct;const last=quizQuestion===questions.length-1;document.querySelector('#response').innerHTML=button(last?'Continue to the surprise':'Next question');on('next',()=>{if(last){step=4;}else quizQuestion++;quizWrong=0;draw();});}else{app.querySelector('#quiz-feedback').textContent=funny[Math.min(quizWrong,funny.length-1)];quizWrong++;}});
+    render(title('Love','Quiz 💭')+'<p class="question-number">Question '+(quizQuestion+1)+' of 3</p><p class="question">'+q.text+'</p><div class="choices">'+q.options.map((text,i)=>'<button class="choice" data-answer="'+i+'">'+text+'</button>').join('')+'</div><p id="quiz-feedback" role="status"></p><div id="response"></div>');
+    app.querySelectorAll('.choice').forEach(el=>el.onclick=()=>{const choice=Number(el.dataset.answer);el.disabled=true;if(choice===q.answer){app.querySelectorAll('.choice').forEach(option=>option.disabled=true);app.querySelector('#quiz-feedback').textContent=q.correct;const last=quizQuestion===questions.length-1;document.querySelector('#response').innerHTML=button(last?'Continue to the surprise 🎁':'Next question ➡️');on('next',()=>{if(last){step=4;}else quizQuestion++;quizWrong=0;draw();});}else{const lastWrongMessage=quizWrong===2?'\n\n'+funny[3]:'';app.querySelector('#quiz-feedback').textContent=funny[Math.min(quizWrong,2)]+lastWrongMessage;quizWrong++;}});
   }else if(step===4){
-    const messages=['I’d pick you in every universe.','You are the person I waited so long for. You don’t know how lucky I am to have my Jaan.','I want you to achieve all your dreams, and I’ll always be cheering you on.'];
-    render(title('Pop the','balloons.')+'<p>There are three little things I want to tell you.</p><div class="play">'+messages.map((_,i)=>'<button class="balloon" aria-label="Pop balloon '+(i+1)+'"></button>').join('')+'</div><p class="heart-message" role="status" aria-atomic="true"></p><div id="response"></div>');
+    const messages=[
+      'If I had a thousand lives, I\'d still choose you in every single one. 🌍✨\n\nAur har baar tumhe pataane ki responsibility bhi meri. 😏😂❤️',
+      'You are the person I had been waiting for all this time. 🥹💗\n\nKabhi socha nahi tha ki koi meri life mein aakar itna important ban jayega. 🫂❤️',
+      'I want to see you achieve every single dream you\'ve ever had. 🌟\n\nTum bas apne sapne poore karna, meri Jaan. Tumhari har jeet par sabse zyada khush main hounga. 🥹🫶'
+    ];
+    render(title('Pop the balloons,','Jaan! 🎈💗')+'<p>Har balloon mein tumhare liye ek chhota sa message chhupa hai. 🤭💌</p><div class="play">'+messages.map((_,i)=>'<button class="balloon" aria-label="Pop balloon '+(i+1)+'"></button>').join('')+'</div><p class="heart-message" role="status" aria-atomic="true"></p><div id="response"></div>');
     let count=0,showingMessage=false;
     const balloons=[...app.querySelectorAll('.balloon')],message=app.querySelector('.heart-message');
     balloons.forEach((el,i)=>{
@@ -83,25 +91,25 @@ function draw(){
           message.classList.add('is-fading');
           messageTimer=setTimeout(()=>{
             message.textContent='';count++;
-            if(count===balloons.length){response(button('Make a wish'));document.querySelector('#next').focus();}
+            if(count===balloons.length){response(button('Make a wish, Birthday Girl ✨🎂'));document.querySelector('#next').focus();}
             else{showingMessage=false;balloons[count].classList.remove('is-locked');balloons[count].disabled=false;}
           },650);
-        },7000);
+        },9000);
       };
     });
   }else if(step===5){
-    render(title('Make a','wish.')+'<p>Close your eyes for a second, then tap the candle.</p><div class="cake"><button id="wish" class="candle" aria-label="Blow out the candle"><span class="flame"></span><span class="wick"></span></button><div class="icing"></div><div class="cake-base"></div><div class="plate"></div></div>');
+    render(title('Make a wish,','my love. 🌠❤️')+'<p>Close your eyes for a second and wish for something beautiful. 🥹✨</p><p>Aur haan, ek wish mere liye bhi maang lena. 🤭💗</p><div class="cake"><button id="wish" class="candle" aria-label="Blow out the candle 🕯️🎂"><span class="flame"></span><span class="wick"></span></button><div class="icing"></div><div class="cake-base"></div><div class="plate"></div></div><p class="candle-action">Blow out the candle 🕯️🎂</p>');
     on('wish',()=>{const current=version;document.querySelector('#wish').disabled=true;document.body.classList.add('blackout');setTimeout(()=>{if(current===version){step=6;draw();}},matchMedia('(prefers-reduced-motion: reduce)').matches?150:1050);});
   }else reveal();
 }
 function reveal(){
-  render('<div class="emblem">♡</div>'+title('I made this for your birthday,',esc(status.nickname)+' 💖')+button('Preparing your surprise…','final')+'<p id="final-status" role="status"></p>','THE LITTLE SECRET');
+  render('<div class="emblem">♡</div>'+title('THE LITTLE SECRET','🤫💖')+'<p>Surpriseeeeeee! 🥳🎉</p><p>I made something special for my favourite human, my happiness and my whole world. 🌍❤️</p><p>Itni mehnat ki hai madam ke liye… ab toh ek kiss banti hai. 😏😘</p>'+button('Preparing your surprise…','final')+'<p id="final-status" role="status"></p>');
   const control=document.querySelector('#final');
   control.disabled=true;
   let readyGift;
   request(api+'/finale').then(gift=>{
     readyGift=gift;
-    control.textContent='See your birthday surprise';
+    control.textContent='Show me my surprise 🎁';
     control.disabled=false;
   }).catch(err=>{
     document.querySelector('#final-status').textContent=err.message;
@@ -137,7 +145,7 @@ function finale(gift){
     on('music',playMusic);
   }
   function boardMarkup(){
-    return '<div class="scrapbook-hearts" aria-hidden="true">'+Array.from({length:8},()=>'<i>♥</i>').join('')+'</div><div class="scrapbook-note"><span class="note-pin"></span><p>Happy Birthday Honeyyyyyyyyyyyyyyy 😘😘😘😘😘😘😘😘😘😘😘😘😘😘😘😘😘😘😘😘😘😘😁😁😁😁😁😁😁😁😁😁😁</p></div><div id="photo-collage" class="photo-collage" tabindex="0" aria-label="Birthday photo collage"></div><div id="gallery-controls" class="scrapbook-controls"></div>'+musicControl;
+    return '<div class="scrapbook-hearts" aria-hidden="true">'+Array.from({length:8},()=>'<i>♥</i>').join('')+'</div><div class="scrapbook-note"><span class="note-pin"></span><p>Happiest Birthday, Honeyyyyyyyyyyyyyyy! 🎂😘❤️</p><p>Your smile is my favourite view, your voice is my favourite sound, and being with you is my favourite feeling. 🥹💗</p><p>Itni pyaari lagti ho yaar, kya hi bolun ab. 😩❤️🧿</p></div><div id="photo-collage" class="photo-collage" tabindex="0" aria-label="Birthday photo collage"></div><div id="gallery-controls" class="scrapbook-controls"></div>'+musicControl;
   }
   function photo(){
     panel.innerHTML=boardMarkup();
@@ -149,7 +157,7 @@ function finale(gift){
       return '<figure class="photo-card photo-card-'+slot+'">'+image+'</figure>';
     }).join('');
     const controls=panel.querySelector('#gallery-controls');
-    controls.innerHTML=button('Open the letter','forward');
+    controls.innerHTML=button('Open your love letter 💌','forward');
     on('forward',letter);bindMusic();
   }
   function letter(){
