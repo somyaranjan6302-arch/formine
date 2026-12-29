@@ -38,53 +38,48 @@ function draw(){
       'I love how crazy and silly we can be together. 😂💗\n\nOur random conversations deserve their own comedy show. 🤣\n\nWaise pagal toh tum pehle se thi, bas ab main bhi tumhare saath pagal ho gaya hoon. 😭😂❤️',
       'Even the most ordinary moments become special when I\'m with you. 🥰✨\n\nKabhi kabhi lagta hai, bas tumse baatein karta rahun aur waqt thoda dheere chale. 🥺🫶'
     ];
-    render(title('Catch my heart,','if you can! 💘')+'<div class="playfield">'+messages.map((_,i)=>'<button class="heart" aria-label="Catch heart '+(i+1)+'">♥</button>').join('')+'</div><p class="heart-message" aria-live="polite" aria-atomic="true"></p><div id="response"></div><div id="give-up"></div>');
-    let count=0,showingMessage=false;const hearts=[...app.querySelectorAll('.heart')];
+    render(title('Catch my heart,','if you can! 💘')+'<div class="playfield"><button class="heart" aria-label="Catch heart 1">♥</button></div><p class="heart-message" aria-live="polite" aria-atomic="true"></p><div id="response"></div><div id="give-up"></div>');
+    let count=0,showingMessage=false;const heart=app.querySelector('.heart');
     const field=app.querySelector('.playfield');
-    const move=()=>hearts.forEach(el=>{if(el.disabled||showingMessage)return;el.style.left=Math.round(Math.random()*Math.max(0,field.clientWidth-el.offsetWidth))+'px';el.style.top=Math.round(Math.random()*Math.max(0,field.clientHeight-el.offsetHeight))+'px';});
-    const freeze=()=>{const bounds=field.getBoundingClientRect();hearts.forEach(el=>{const box=el.getBoundingClientRect();el.style.transition='none';el.style.left=(box.left-bounds.left)+'px';el.style.top=(box.top-bounds.top)+'px';});};
-    move();hearts.forEach((el,i)=>{if(i>0){el.disabled=true;el.classList.add('is-locked');}});heartTimer=setInterval(move,650);
-    giveUpTimer=setTimeout(()=>{
-      const container=document.querySelector('#give-up');
-      if(!container)return;
-      container.innerHTML='<p class="hint" role="status">Want to skip the heart game?</p>'+button('Give up and continue ➡️','give-up-hearts',true);
-      on('give-up-hearts',()=>{
-        clearInterval(heartTimer);
-        const messageIndex=showingMessage?count-1:count;
-        const heart=hearts[messageIndex];
-        freeze();
-        showingMessage=true;
-        heart.disabled=true;
-        heart.textContent='♥';
-        field.classList.add('is-paused');
-        container.innerHTML='';
-        const message=app.querySelector('.heart-message');
-        message.classList.remove('is-fading');
-        message.textContent=messages[messageIndex];
-        document.querySelector('#response').innerHTML=button('Continue to quiz 🎮','give-up-continue');
-        on('give-up-continue',()=>{step=2;draw();});
-      });
-    },30_000);
-    hearts.forEach((el,i)=>el.onclick=()=>{
+    const move=()=>{if(showingMessage)return;heart.style.left=Math.round(Math.random()*Math.max(0,field.clientWidth-heart.offsetWidth))+'px';heart.style.top=Math.round(Math.random()*Math.max(0,field.clientHeight-heart.offsetHeight))+'px';};
+    const freeze=()=>{const bounds=field.getBoundingClientRect(),box=heart.getBoundingClientRect();heart.style.transition='none';heart.style.left=(box.left-bounds.left)+'px';heart.style.top=(box.top-bounds.top)+'px';};
+    const startHeart=()=>{
+      showingMessage=false;
+      heart.disabled=false;
+      heart.setAttribute('aria-label','Catch heart '+(count+1));
+      heart.style.transition='';
+      field.classList.remove('is-paused');
+      move();
+      heartTimer=setInterval(move,650);
+      giveUpTimer=setTimeout(()=>{
+        const container=document.querySelector('#give-up');
+        if(!container)return;
+        container.innerHTML='<p class="hint" role="status">Need a hand with this heart?</p>'+button('Give up this heart ➡️','give-up-hearts',true);
+        on('give-up-hearts',()=>showHeartMessage(true));
+      },20_000);
+    };
+    const showHeartMessage=gaveUp=>{
       if(showingMessage)return;
-      showingMessage=true;count++;freeze();
+      showingMessage=true;
+      clearInterval(heartTimer);clearTimeout(giveUpTimer);
+      freeze();
       field.classList.add('is-paused');
-      el.disabled=true;
-      el.textContent='♥';
+      heart.disabled=true;
       const message=app.querySelector('.heart-message');
       message.classList.remove('is-fading');
-      message.textContent=messages[i];
-      const last=count===hearts.length;
+      message.textContent=(gaveUp?'Bas itne mein hi haar gayi? 😏😂\n\n':'')+messages[count];
+      const last=count===messages.length-1;
       document.querySelector('#response').innerHTML=button(last?'Aage chalein, madam ji? 😏💕':'Next heart 💘','heart-next');
-      if(last){clearInterval(heartTimer);clearTimeout(giveUpTimer);}
       document.querySelector('#heart-next').focus();
       on('heart-next',()=>{
-        message.textContent='';document.querySelector('#response').innerHTML='';
+        count++;
         if(last){step=2;draw();return;}
-        showingMessage=false;field.classList.remove('is-paused');hearts[count].style.transition='';
-        hearts[count].classList.remove('is-locked');hearts[count].disabled=false;move();
+        message.textContent='';document.querySelector('#response').innerHTML='';document.querySelector('#give-up').innerHTML='';
+        startHeart();
       });
-    });
+    };
+    heart.onclick=()=>showHeartMessage(false);
+    startHeart();
   }else if(step===2){
     render(title('Chalo, ab tumhari','baari! 😏🎮')+'<p>I know how much you love asking questions, but today you\'re the one getting tested. 😂💗</p><p>Dekhte hain meri Jaan ko hamari kahani kitni yaad hai. 👀</p>'+button('Challenge accepted 🎮','begin'));
     on('begin',()=>{quizQuestion=0;quizWrong=0;step=3;draw();});
