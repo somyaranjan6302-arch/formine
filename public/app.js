@@ -1,7 +1,7 @@
 ﻿const app=document.querySelector('#app'), tools=document.querySelector('#tools');
 const preview=location.pathname==='/preview', api='/api'+location.pathname;
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-let status, step=0, heartTimer, messageTimer, audio, version=0, quizQuestion=0, quizWrong=0;
+let status, step=0, heartTimer, messageTimer, audio, candleAudio, version=0, quizQuestion=0, quizWrong=0;
 async function request(path,data){
   const res=await fetch(path,data===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
   const result=await res.json(); if(!res.ok)throw Error(result.error); return result;
@@ -10,6 +10,7 @@ const button=(text,id='next',soft=false)=>'<button type="button" class="'+(soft?
 const on=(id,fn)=>{const el=document.getElementById(id);if(el)el.onclick=fn;};
 function render(html,kicker='',className=''){
   clearInterval(heartTimer);clearTimeout(messageTimer);document.body.classList.remove('blackout');
+  if(candleAudio){candleAudio.pause();candleAudio=null;}
   document.body.classList.toggle('finale-open',className==='finale');
   app.innerHTML='<section tabindex="-1" class="scene '+className+'">'+(kicker?'<div class="kicker">'+kicker+'</div>':'')+html+'</section>';
   app.firstElementChild.focus({preventScroll:true});window.scrollTo(0,0);
@@ -19,23 +20,6 @@ function header(){
 }
 const envelope=(label,id)=>'<button class="envelope" id="'+id+'" aria-label="'+label+'"><span class="flap"></span><span class="seal">♥</span><span class="address">'+label+'</span></button>';
 const title=(first,last)=>'<h1>'+first+'<em>'+last+'</em></h1>';
-async function playBirthdayTune(){
-  const AudioContextClass=window.AudioContext||window.webkitAudioContext;
-  if(!AudioContextClass)throw new Error('Audio playback is not supported in this browser.');
-  const context=new AudioContextClass();
-  const melody=[[392,.18],[392,.18],[440,.32],[392,.32],[523,.32],[494,.5],[392,.18],[392,.18],[440,.32],[392,.32],[587,.32],[523,.5]];
-  try{
-    await context.resume();
-    let start=context.currentTime+.03;
-    for(const [frequency,duration] of melody){
-      const oscillator=context.createOscillator(),gain=context.createGain(),end=start+duration;
-      oscillator.type='sine';oscillator.frequency.value=frequency;
-      gain.gain.setValueAtTime(.0001,start);gain.gain.linearRampToValueAtTime(.1,start+.02);gain.gain.setValueAtTime(.1,end-.03);gain.gain.exponentialRampToValueAtTime(.0001,end);
-      oscillator.connect(gain);gain.connect(context.destination);oscillator.start(start);oscillator.stop(end);start=end+.035;
-    }
-    await new Promise(resolve=>setTimeout(resolve,(start-context.currentTime)*1000));
-  }finally{await context.close();}
-}
 function draw(){
   header();
   const next=()=>{step++;draw();};
@@ -114,8 +98,27 @@ function draw(){
       };
     });
   }else if(step===5){
-    render(title('Make a wish,','my love. 🌠❤️')+'<p>Close your eyes for a second and wish for something beautiful. 🥹✨</p><p>Aur haan, ek wish mere liye bhi maang lena. 🤭💗</p><div class="cake"><button id="wish" class="candle" aria-label="Blow out the candle 🕯️🎂"><span class="flame"></span><span class="wick"></span></button><div class="icing"></div><div class="cake-base"></div><div class="plate"></div></div><p class="candle-action" id="candle-status" role="status">Blow out the candle 🕯️🎂</p>');
-    on('wish',async()=>{const current=version,status=document.querySelector('#candle-status');document.querySelector('#wish').disabled=true;status.textContent='🎶 Happy Birthday! 🎂';try{await playBirthdayTune();}catch(error){status.textContent='The birthday tune could not play in this browser.';}if(current===version){document.body.classList.add('blackout');setTimeout(()=>{if(current===version){step=6;draw();}},matchMedia('(prefers-reduced-motion: reduce)').matches?150:1050);}});
+    const current=++version;
+    render(title('Make a wish,','my love. 🌠❤️')+'<p>Close your eyes for a second and wish for something beautiful. 🥹✨</p><p>Aur haan, ek wish mere liye bhi maang lena. 🤭💗</p><div class="cake"><button id="wish" class="candle" aria-label="Blow out the candle 🕯️🎂"><span class="flame"></span><span class="wick"></span></button><div class="icing"></div><div class="cake-base"></div><div class="plate"></div></div><button type="button" class="soft" id="candle-music-play" hidden>Play birthday music 🎵</button><p class="candle-action" id="candle-status" role="status">Blow out the candle 🕯️🎂</p>');
+    const candleStatus=document.querySelector('#candle-status'),musicButton=document.querySelector('#candle-music-play');
+    request(api+'/candle-music').then(({music})=>{
+      if(current!==version)return;
+      if(!music){candleStatus.textContent='No candle music has been uploaded yet.';return;}
+      candleAudio=new Audio(music);candleAudio.loop=true;candleAudio.preload='auto';
+      return candleAudio.play().then(()=>{musicButton.hidden=true;},()=>{if(current===version){musicButton.hidden=false;candleStatus.textContent='Autoplay was blocked. Tap to play the birthday music.';}});
+    }).catch(error=>{if(current===version)candleStatus.textContent='Birthday music could not load: '+error.message;});
+    on('candle-music-play',async()=>{
+      if(!candleAudio)return;
+      try{await candleAudio.play();musicButton.hidden=true;candleStatus.textContent='Blow out the candle 🕯️🎂';}
+      catch(error){candleStatus.textContent='Birthday music could not play: '+error.message;}
+    });
+    on('wish',()=>{
+      const transition=++version;
+      document.querySelector('#wish').disabled=true;
+      if(candleAudio){candleAudio.pause();candleAudio=null;}
+      document.body.classList.add('blackout');
+      setTimeout(()=>{if(transition===version){step=6;draw();}},matchMedia('(prefers-reduced-motion: reduce)').matches?150:1050);
+    });
   }else reveal();
 }
 function reveal(){
@@ -197,7 +200,7 @@ function edit(gift,link){
   const file=(label,id,accept)=>'<label>'+label+'<input id="'+id+'" type="file" accept="'+accept+'"></label>';
   let photoSlots=[gift.cover,...(gift.gallery||[])].slice(0,6);
   while(photoSlots.length<6)photoSlots.push(null);
-  render(title('Wrap her','birthday gift.')+'<form id="edit"><div class="grid">'+field('Her name','name')+field('Nickname','nickname')+'<label>Envelope password (choose a date)<input name="passcode" type="date" value="'+esc(gift.passcode||'2006-12-06')+'" required></label></div><p class="hint">The share link opens the envelope immediately. Only someone with the passcode date can open the surprise. Save the settings now and add photos or music later; music is required before the finale can open.</p><fieldset><legend>Photos</legend><p class="hint">Choose a photo, drag to position, adjust zoom, then save the crop for each slot.</p><div id="photo-slots" class="photo-slots"></div></fieldset><label>Birthday letter<textarea name="letter" rows="7" maxlength="15000">'+esc(gift.letter)+'</textarea></label><label>Sign-off<input name="signoff" maxlength="100" value="'+esc(gift.signoff)+'"></label><fieldset><legend>Music</legend>'+file('Choose music (up to 20 MB) to preview or replace (required for the finale)','music','audio/mpeg,audio/mp4,audio/ogg,audio/wav,audio/webm')+'<div id="music-list"></div></fieldset><div class="actions"><button class="primary">Save gift</button><a class="soft" href="/preview">Preview all screens</a><a class="soft" href="/preview?finale=1">Preview ending</a></div><p id="notice" role="status"></p></form><div class="share"><label>Your share link<input id="share" readonly value="'+esc(location.origin+link)+'"></label>'+button('Copy link','copy',true)+'</div><dialog id="crop-dialog" class="crop-dialog" aria-labelledby="crop-title"><div class="crop-content"><h2 id="crop-title">Adjust photo</h2><p class="hint">Drag the photo to position it. Use the slider to zoom.</p><div id="crop-stage" class="crop-stage" aria-label="Crop preview; drag to adjust position"><canvas id="crop-canvas"></canvas></div><label class="crop-zoom">Zoom<input id="crop-zoom" type="range" min="1" max="3" step="0.01" value="1"></label><p id="crop-status" role="status"></p><div class="crop-actions"><button type="button" class="soft" id="crop-cancel">Cancel</button><button type="button" class="primary" id="crop-save">Save crop</button></div></div></dialog>','PRIVATE SETUP','setup');
+  render(title('Wrap her','birthday gift.')+'<form id="edit"><div class="grid">'+field('Her name','name')+field('Nickname','nickname')+'<label>Envelope password (choose a date)<input name="passcode" type="date" value="'+esc(gift.passcode||'2006-12-06')+'" required></label></div><p class="hint">The share link opens the envelope immediately. Only someone with the passcode date can open the surprise. Save the settings now and add photos or music later; music is required before the finale can open.</p><fieldset><legend>Photos</legend><p class="hint">Choose a photo, drag to position, adjust zoom, then save the crop for each slot.</p><div id="photo-slots" class="photo-slots"></div></fieldset><label>Birthday letter<textarea name="letter" rows="7" maxlength="15000">'+esc(gift.letter)+'</textarea></label><label>Sign-off<input name="signoff" maxlength="100" value="'+esc(gift.signoff)+'"></label><fieldset><legend>Music</legend>'+file('Choose music (up to 20 MB) to preview or replace (required for the finale)','music','audio/mpeg,audio/mp4,audio/ogg,audio/wav,audio/webm')+'<div id="music-list"></div></fieldset><fieldset><legend>Candle music</legend><p class="hint">Optional: This track plays automatically when the birthday wish screen opens.</p>'+file('Choose candle music (up to 20 MB)','candle-music','audio/mpeg,audio/mp4,audio/ogg,audio/wav,audio/webm')+'<div id="candle-music-list"></div></fieldset><div class="actions"><button class="primary">Save gift</button><a class="soft" href="/preview">Preview all screens</a><a class="soft" href="/preview?finale=1">Preview ending</a></div><p id="notice" role="status"></p></form><div class="share"><label>Your share link<input id="share" readonly value="'+esc(location.origin+link)+'"></label>'+button('Copy link','copy',true)+'</div><dialog id="crop-dialog" class="crop-dialog" aria-labelledby="crop-title"><div class="crop-content"><h2 id="crop-title">Adjust photo</h2><p class="hint">Drag the photo to position it. Use the slider to zoom.</p><div id="crop-stage" class="crop-stage" aria-label="Crop preview; drag to adjust position"><canvas id="crop-canvas"></canvas></div><label class="crop-zoom">Zoom<input id="crop-zoom" type="range" min="1" max="3" step="0.01" value="1"></label><p id="crop-status" role="status"></p><div class="crop-actions"><button type="button" class="soft" id="crop-cancel">Cancel</button><button type="button" class="primary" id="crop-save">Save crop</button></div></div></dialog>','PRIVATE SETUP','setup');
   const form=document.querySelector('#edit'), notice=document.querySelector('#notice');
   on('copy',async()=>{try{await navigator.clipboard.writeText(document.querySelector('#share').value);notice.textContent='Link copied.';}catch{document.querySelector('#share').select();notice.textContent='Select and copy the highlighted link.';}});
   let reading=0;
@@ -205,6 +208,7 @@ function edit(gift,link){
   const cropWidths=[.32,.35,.4,.33,.35,.33],cropHeights=[.22,.24,.28,.2,.21,.15];
   let cropImage=null,cropUrl=null,cropSlot=-1,cropZoom=1,cropOffsetX=0,cropOffsetY=0,cropDrag=null;
   let pendingMusicFile=null,pendingMusicUrl=null,musicPreviewUrl=gift.music?.url||gift.music?.data||null;
+  let pendingCandleMusicFile=null,pendingCandleMusicUrl=null,candleMusicPreviewUrl=gift.candleMusic?.url||gift.candleMusic?.data||null;
   function saveButton(){return form.querySelector('button[type="submit"], .actions button');}
   function cropRatio(index){
     const boardWidth=Math.min(window.innerWidth,560),boardHeight=window.innerHeight;
@@ -318,6 +322,14 @@ function edit(gift,link){
     on('cancel-music',cancelPendingMusic);
     on('remove-music',removeMusic);
   }
+  function candleMusicRows(){
+    const list=document.querySelector('#candle-music-list');
+    const source=pendingCandleMusicUrl||candleMusicPreviewUrl;
+    list.innerHTML=(source?'<div class="music-review"><audio controls preload="metadata" src="'+esc(source)+'">Your browser cannot preview this audio.</audio></div>':'')+(pendingCandleMusicFile?'<p class="hint">Review the selected candle track, then save it.</p><div class="music-actions"><button type="button" class="primary" id="save-candle-music">Save candle music</button><button type="button" class="soft" id="cancel-candle-music">Cancel selection</button></div>':gift.candleMusic?'<p class="hint">Candle music saved. Save the gift to apply changes.</p><button type="button" class="soft" id="remove-candle-music">Remove candle music</button>':'<p class="hint">No candle music selected. This track is optional.</p>');
+    on('save-candle-music',savePendingCandleMusic);
+    on('cancel-candle-music',cancelPendingCandleMusic);
+    on('remove-candle-music',removeCandleMusic);
+  }
   function cancelPendingMusic(){
     pendingMusicFile=null;
     if(pendingMusicUrl)URL.revokeObjectURL(pendingMusicUrl);
@@ -328,6 +340,17 @@ function edit(gift,link){
     if(pendingMusicUrl)URL.revokeObjectURL(pendingMusicUrl);
     if(musicPreviewUrl?.startsWith('blob:'))URL.revokeObjectURL(musicPreviewUrl);
     pendingMusicUrl=null;musicPreviewUrl=null;rows();notice.textContent='Music removed. Save the gift to apply changes.';
+  }
+  function cancelPendingCandleMusic(){
+    pendingCandleMusicFile=null;
+    if(pendingCandleMusicUrl)URL.revokeObjectURL(pendingCandleMusicUrl);
+    pendingCandleMusicUrl=null;candleMusicRows();
+  }
+  function removeCandleMusic(){
+    gift.candleMusic=null;pendingCandleMusicFile=null;
+    if(pendingCandleMusicUrl)URL.revokeObjectURL(pendingCandleMusicUrl);
+    if(candleMusicPreviewUrl?.startsWith('blob:'))URL.revokeObjectURL(candleMusicPreviewUrl);
+    pendingCandleMusicUrl=null;candleMusicPreviewUrl=null;candleMusicRows();notice.textContent='Candle music removed. Save the gift to apply changes.';
   }
   async function savePendingMusic(){
     if(!pendingMusicFile)return;
@@ -342,6 +365,19 @@ function edit(gift,link){
     }catch(err){notice.textContent=err.message;control.disabled=false;}
     finally{if(!--reading)saveButton().disabled=false;}
   }
+  async function savePendingCandleMusic(){
+    if(!pendingCandleMusicFile)return;
+    const control=document.querySelector('#save-candle-music'),selectedFile=pendingCandleMusicFile,previewUrl=pendingCandleMusicUrl;
+    control.disabled=true;reading++;saveButton().disabled=true;
+    try{
+      if(selectedFile.size>maxMusicSize)throw Error('Music must be under 20 MB.');
+      gift.candleMusic={...await uploadMedia(selectedFile,'candle-music'),caption:''};
+      if(candleMusicPreviewUrl?.startsWith('blob:'))URL.revokeObjectURL(candleMusicPreviewUrl);
+      candleMusicPreviewUrl=previewUrl;pendingCandleMusicFile=null;pendingCandleMusicUrl=null;
+      notice.textContent='Candle music saved to the setup. Save the gift to apply changes.';candleMusicRows();
+    }catch(err){notice.textContent=err.message;control.disabled=false;}
+    finally{if(!--reading)saveButton().disabled=false;}
+  }
   document.querySelector('#music').onchange=async e=>{
     const picked=e.target.files[0];e.target.value='';
     if(!picked)return;
@@ -350,23 +386,33 @@ function edit(gift,link){
     pendingMusicFile=picked;pendingMusicUrl=URL.createObjectURL(picked);
     notice.textContent='Preview the selected music, then save it to the gift.';rows();
   };
-  renderPhotoSlots();rows();
+  document.querySelector('#candle-music').onchange=e=>{
+    const picked=e.target.files[0];e.target.value='';
+    if(!picked)return;
+    if(picked.size>maxMusicSize){notice.textContent='Music must be under 20 MB.';return;}
+    if(pendingCandleMusicUrl)URL.revokeObjectURL(pendingCandleMusicUrl);
+    pendingCandleMusicFile=picked;pendingCandleMusicUrl=URL.createObjectURL(picked);
+    notice.textContent='Preview the selected candle music, then save it.';candleMusicRows();
+  };
+  renderPhotoSlots();rows();candleMusicRows();
   form.onsubmit=async e=>{
     e.preventDefault();if(reading)return;
-    if(pendingMusicFile){notice.textContent='Preview and save the selected music before saving the gift.';document.querySelector('#save-music').focus();return;}
+    if(pendingMusicFile||pendingCandleMusicFile){const control=document.querySelector(pendingMusicFile?'#save-music':'#save-candle-music');notice.textContent='Preview and save the selected music before saving the gift.';control.focus();return;}
     saveButton().disabled=true;
     const fields=Object.fromEntries([...new FormData(form)].filter(([,v])=>typeof v==='string'));
     try{
       const data={...gift,...fields,cover:photoSlots[0],gallery:photoSlots.slice(1)};
-      if(JSON.stringify(data).length>79_500_000)throw Error('Total uploads are too large. Use smaller photos or audio.');
+      if(JSON.stringify(data).length>119_500_000)throw Error('Total uploads are too large. Use smaller photos or audio.');
       await request('/api/setup',data);
       const saved=await request('/api/setup');gift=saved.gift;
       if(musicPreviewUrl?.startsWith('blob:'))URL.revokeObjectURL(musicPreviewUrl);
       musicPreviewUrl=gift.music?.url||gift.music?.data||null;
+      if(candleMusicPreviewUrl?.startsWith('blob:'))URL.revokeObjectURL(candleMusicPreviewUrl);
+      candleMusicPreviewUrl=gift.candleMusic?.url||gift.candleMusic?.data||null;
       photoSlots.forEach(item=>{if(item?.previewUrl)URL.revokeObjectURL(item.previewUrl);});
       photoSlots=[gift.cover,...gift.gallery].slice(0,6);
       while(photoSlots.length<6)photoSlots.push(null);
-      renderPhotoSlots();rows();
+      renderPhotoSlots();rows();candleMusicRows();
       notice.textContent='Saved. Your share link is ready.';
     }catch(err){notice.textContent=err.message;}
     finally{saveButton().disabled=false;}

@@ -6,7 +6,8 @@ const DEFAULT_GIFT = {
   signoff: '',
   cover: null,
   gallery: [],
-  music: null
+  music: null,
+  candleMusic: null
 };
 const MAX_PHOTO_SIZE = 5_900_000;
 const MAX_MUSIC_SIZE = 20_000_000;
@@ -176,11 +177,12 @@ async function login(request, env, url) {
 async function upload(request, env, url) {
   if (!await isAdmin(request, env)) return fail(url, 401, 'Sign in first.');
   const kind = url.searchParams.get('kind');
+  const music = kind === 'music' || kind === 'candle-music';
   const type = (request.headers.get('Content-Type') || '').toLowerCase().split(';')[0].trim();
-  const allowed = kind === 'music' ? MUSIC_TYPES.has(type) : kind === 'photo' && PHOTO_TYPES.has(type);
+  const allowed = music ? MUSIC_TYPES.has(type) : kind === 'photo' && PHOTO_TYPES.has(type);
   if (!allowed) return fail(url, 415, 'Choose a supported photo or audio file.');
-  const maxSize = kind === 'music' ? MAX_MUSIC_SIZE : MAX_PHOTO_SIZE;
-  const sizeError = kind === 'music' ? 'Music must be under 20 MB.' : 'Each photo must be under 6 MB.';
+  const maxSize = music ? MAX_MUSIC_SIZE : MAX_PHOTO_SIZE;
+  const sizeError = music ? 'Music must be under 20 MB.' : 'Each photo must be under 6 MB.';
   const length = Number(request.headers.get('Content-Length') || 0);
   if (length > maxSize) return fail(url, 413, sizeError);
   const data = await request.arrayBuffer();
@@ -198,6 +200,7 @@ async function saveGift(request, env, url) {
   if (!name || !nickname) return fail(url, 400, 'Enter her name and nickname.');
   if (!Array.isArray(input.gallery) || input.gallery.length !== 5) return fail(url, 400, 'Use the six photo slots provided in setup.');
   const music = await validateMedia(env, input.music, true);
+  const candleMusic = await validateMedia(env, input.candleMusic, true);
   if (!validPasscode(input.passcode)) return fail(url, 400, 'Choose a valid envelope passcode date.');
   const previous = await getGift(env);
   const gift = {
@@ -208,12 +211,13 @@ async function saveGift(request, env, url) {
     signoff: String(input.signoff || '').slice(0, 100),
     cover: await validateMedia(env, input.cover),
     gallery: await Promise.all(input.gallery.map(item => validateMedia(env, item))),
-    music
+    music,
+    candleMusic
   };
   await env.DB.prepare('INSERT INTO gift (id, settings) VALUES (1, ?) ON CONFLICT(id) DO UPDATE SET settings=excluded.settings')
     .bind(JSON.stringify(gift)).run();
-  const keep = new Set([gift.cover, ...gift.gallery, gift.music].filter(Boolean).map(item => item.id));
-  for (const old of [previous.cover, ...previous.gallery, previous.music].filter(Boolean)) {
+  const keep = new Set([gift.cover, ...gift.gallery, gift.music, gift.candleMusic].filter(Boolean).map(item => item.id));
+  for (const old of [previous.cover, ...previous.gallery, previous.music, previous.candleMusic].filter(Boolean)) {
     if (!keep.has(old.id)) await env.MEDIA.delete(old.id);
   }
   return json(url, 200, { ok: true });
@@ -225,7 +229,7 @@ async function mediaResponse(request, env, url, token, preview, admin) {
   const id = url.pathname.split('/').pop();
   if (!/^[a-f0-9]{32}$/.test(id)) return fail(url, 404, 'File not found.');
   const gift = await getGift(env);
-  const item = [gift.cover, ...gift.gallery, gift.music].find(entry => entry?.id === id);
+  const item = [gift.cover, ...gift.gallery, gift.music, gift.candleMusic].find(entry => entry?.id === id);
   if (!item) return fail(url, 404, 'File not found.');
   const object = await env.MEDIA.getWithMetadata(id, { type: 'arrayBuffer' });
   if (!object.value || object.metadata?.contentType !== item.type) return fail(url, 404, 'File not found.');
@@ -256,15 +260,16 @@ async function handle(request, env) {
         ...gift,
         cover: mediaView(gift.cover, '/api/preview/'),
         gallery: gift.gallery.map(item => mediaView(item, '/api/preview/')),
-        music: mediaView(gift.music, '/api/preview/')
+        music: mediaView(gift.music, '/api/preview/'),
+        candleMusic: mediaView(gift.candleMusic, '/api/preview/')
       },
       link: '/gift/' + env.SHARE_TOKEN
     });
   }
   if (path === '/api/setup' && request.method === 'POST') return saveGift(request, env, url);
 
-  const previewMatch = path.match(/^\/api\/preview\/(status|finale|media\/[^/]+|passcode)$/);
-  const guestMatch = path.match(/^\/api\/gift\/([a-f0-9]{48})\/(status|finale|media\/[^/]+|passcode)$/);
+  const previewMatch = path.match(/^\/api\/preview\/(status|finale|candle-music|media\/[^/]+|passcode)$/);
+  const guestMatch = path.match(/^\/api\/gift\/([a-f0-9]{48})\/(status|finale|candle-music|media\/[^/]+|passcode)$/);
   const preview = !!previewMatch;
   const route = preview ? previewMatch : guestMatch;
   if (!route) return fail(url, 404, 'Page unavailable.');
@@ -286,6 +291,10 @@ async function handle(request, env) {
   if (action === 'status') return json(url, 200, { nickname: gift.nickname });
   if (action.startsWith('media/')) return mediaResponse(request, env, url, token, preview, admin);
   if (!preview && !await isGuest(request, env, token)) return fail(url, 401, 'Enter the envelope passcode first.');
+  if (action === 'candle-music') {
+    const prefix = preview ? '/api/preview/' : '/api/gift/' + token + '/';
+    return json(url, 200, { music: gift.candleMusic ? prefix + 'media/' + gift.candleMusic.id : null });
+  }
   if (action === 'finale') {
     if (!gift.music) return fail(url, 400, 'Upload music in setup before opening the birthday finale.');
     const prefix = preview ? '/api/preview/' : '/api/gift/' + token + '/';

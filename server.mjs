@@ -13,7 +13,7 @@ const hash = value => scryptSync(value, salt, 32);
 const expected = hash(password);
 const db = new DatabaseSync(join(directory, 'gift.sqlite'));
 db.exec('CREATE TABLE IF NOT EXISTS gift (id INTEGER PRIMARY KEY, settings TEXT, unlocked INTEGER DEFAULT 0)');
-const defaultGift = { name: 'Birthday Girl', nickname: 'My love', letter: '', signoff: '', gallery: [], cover: null, music: null, passcode: '2006-12-06' };
+const defaultGift = { name: 'Birthday Girl', nickname: 'My love', letter: '', signoff: '', gallery: [], cover: null, music: null, candleMusic: null, passcode: '2006-12-06' };
 const tokenFile = join(directory, 'share-token');
 let shareToken;
 try { shareToken = readFileSync(tokenFile, 'utf8'); }
@@ -64,9 +64,10 @@ function settings(input) {
   if (!name || !nickname) throw Error('Enter her name and nickname.');
   if (!Array.isArray(input.gallery) || input.gallery.length>5) throw Error('Use the six photo slots provided in setup.');
   const music=media(input.music,true);
+  const candleMusic=media(input.candleMusic,true);
   const passcode=clean(input.passcode,10);
   if(!/^\d{4}-\d{2}-\d{2}$/.test(passcode) || new Date(passcode+'T00:00:00Z').toISOString().slice(0,10)!==passcode) throw Error('Choose a valid envelope passcode date.');
-  return { name,nickname,passcode,letter:clean(input.letter,15000),signoff:clean(input.signoff,100),cover:media(input.cover),gallery:input.gallery.map(item=>item?media(item):null),music };
+  return { name,nickname,passcode,letter:clean(input.letter,15000),signoff:clean(input.signoff,100),cover:media(input.cover),gallery:input.gallery.map(item=>item?media(item):null),music,candleMusic };
 }
 const server = http.createServer(async (req,res)=>{
   const path = new URL(req.url,'http://localhost').pathname;
@@ -110,10 +111,11 @@ const server = http.createServer(async (req,res)=>{
       if(!admin)return fail(401,'Sign in first.');
       const kind=new URL(req.url,'http://localhost').searchParams.get('kind');
       const type=String(req.headers['content-type']||'').toLowerCase().replace('audio/x-wav','audio/wav').replace('audio/x-m4a','audio/mp4');
-      const allowed=kind==='music'?/^audio\/(mpeg|mp4|ogg|wav|webm)$/.test(type):kind==='photo'&&/^image\/(jpeg|png|webp|gif)$/.test(type);
+      const music=kind==='music'||kind==='candle-music';
+      const allowed=music?/^audio\/(mpeg|mp4|ogg|wav|webm)$/.test(type):kind==='photo'&&/^image\/(jpeg|png|webp|gif)$/.test(type);
       if(!allowed)return fail(415,'Choose a supported photo or audio file.');
-      const maxSize=kind==='music'?MAX_MUSIC_SIZE:MAX_PHOTO_SIZE;
-      const sizeError=kind==='music'?'Music must be under 20 MB.':'Each photo must be under 6 MB.';
+      const maxSize=music?MAX_MUSIC_SIZE:MAX_PHOTO_SIZE;
+      const sizeError=music?'Music must be under 20 MB.':'Each photo must be under 6 MB.';
       const data=await binaryBody(req,maxSize,sizeError);
       if(!data.length)return fail(400,'Choose a file to upload.');
       return reply(200,{data:'data:'+type+';base64,'+data.toString('base64')});
@@ -124,12 +126,12 @@ const server = http.createServer(async (req,res)=>{
         const row=get.get(),gift={...defaultGift,...(row?JSON.parse(row.settings):{})};
         return reply(200,{gift,link:'/gift/'+shareToken});
       }
-      const input=await body(req,80_000_000);
+      const input=await body(req,120_000_000);
       save.run(JSON.stringify(settings(input)));
       return reply(200,{ok:true});
     }
-    const previewMatch=path.match(/^\/api\/preview\/(status|finale|media\/[^/]+|passcode)$/);
-    const guestMatch=path.match(/^\/api\/gift\/([a-f0-9]{48})\/(status|finale|media\/[^/]+|passcode)$/);
+    const previewMatch=path.match(/^\/api\/preview\/(status|finale|candle-music|media\/[^/]+|passcode)$/);
+    const guestMatch=path.match(/^\/api\/gift\/([a-f0-9]{48})\/(status|finale|candle-music|media\/[^/]+|passcode)$/);
     const preview=!!previewMatch;
     const route=preview?previewMatch:guestMatch;
     if(!route)return fail(404,'Page unavailable.');
@@ -149,6 +151,7 @@ const server = http.createServer(async (req,res)=>{
     if (req.method!=='GET') return fail(404,'Page unavailable.');
     if (action==='status') return reply(200,{nickname:gift.nickname});
     if(!preview){const access=req.headers.cookie?.match(new RegExp('(?:^|; )birthday_access_'+token+'=([a-f0-9]+)(?:;|$)'))?.[1],session=access&&guestSessions.get(access);if(!session||session.token!==token||session.expires<Date.now())return fail(401,'Enter the envelope passcode first.');}
+    if(action==='candle-music')return reply(200,{music:gift.candleMusic?'/api/'+(preview?'preview/':'gift/'+token+'/')+'media/candle-music':null});
     if(action==='finale') {
       if(!gift.music)return fail(400,'Upload music in setup before opening the birthday finale.');
       const prefix=preview?'/api/preview/':'/api/gift/'+token+'/';
@@ -157,7 +160,7 @@ const server = http.createServer(async (req,res)=>{
     }
     if(action.startsWith('media/')) {
       const key=action.slice(6);
-      const item=key==='cover'?gift.cover:key==='music'?gift.music:/^\d+$/.test(key)?gift.gallery[Number(key)]:null;
+      const item=key==='cover'?gift.cover:key==='music'?gift.music:key==='candle-music'?gift.candleMusic:/^\d+$/.test(key)?gift.gallery[Number(key)]:null;
       if(item) {
         const [header,data]=item.data.split(',');
         return reply(200,Buffer.from(data,'base64'),header.slice(5,-7));
