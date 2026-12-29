@@ -67,16 +67,32 @@ function draw(){
       heart.disabled=true;
       const message=app.querySelector('.heart-message');
       message.classList.remove('is-fading');
-      message.textContent=(gaveUp?'Bas itne mein hi haar gayi? 😏😂\n\n':'')+messages[count];
       const last=count===messages.length-1;
-      document.querySelector('#response').innerHTML=button(last?'Aage chalein, madam ji? 😏💕':'Next heart 💘','heart-next');
-      document.querySelector('#heart-next').focus();
-      on('heart-next',()=>{
-        count++;
-        if(last){step=2;draw();return;}
-        message.textContent='';document.querySelector('#response').innerHTML='';document.querySelector('#give-up').innerHTML='';
-        startHeart();
-      });
+      const response=document.querySelector('#response');
+      const showContinueButton=()=>{
+        response.innerHTML=button(last?'Aage chalein, madam ji? 😏💕':'Next heart 💘','heart-next');
+        document.querySelector('#heart-next').focus();
+        on('heart-next',()=>{
+          count++;
+          if(last){step=2;draw();return;}
+          message.textContent='';response.innerHTML='';document.querySelector('#give-up').innerHTML='';
+          startHeart();
+        });
+      };
+      if(gaveUp){
+        document.querySelector('#give-up').innerHTML='';
+        message.classList.add('is-taunt');
+        message.textContent='Bas itne mein hi haar gayi? 😏😂';
+        response.innerHTML='';
+        messageTimer=setTimeout(()=>{
+          message.classList.remove('is-taunt');
+          message.textContent=messages[count];
+          showContinueButton();
+        },1000);
+      }else{
+        message.textContent=messages[count];
+        showContinueButton();
+      }
     };
     heart.onclick=()=>showHeartMessage(false);
     startHeart();
