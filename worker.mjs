@@ -231,10 +231,13 @@ async function mediaResponse(request, env, url, token, preview, admin) {
   const gift = await getGift(env);
   const item = [gift.cover, ...gift.gallery, gift.music, gift.candleMusic].find(entry => entry?.id === id);
   if (!item) return fail(url, 404, 'File not found.');
-  const object = await env.MEDIA.getWithMetadata(id, { type: 'arrayBuffer' });
+  const object = await env.MEDIA.getWithMetadata(id, { type: 'stream', cacheTtl: 86400 });
   if (!object.value || object.metadata?.contentType !== item.type) return fail(url, 404, 'File not found.');
   return new Response(object.value, {
-    headers: headers(url, { 'Content-Type': item.type, 'Content-Length': String(object.value.byteLength) })
+    headers: headers(url, {
+      'Cache-Control': 'private, max-age=31536000, immutable',
+      'Content-Type': item.type
+    })
   });
 }
 

@@ -11,7 +11,7 @@ $env:ADMIN_PASSWORD = 'replace-with-your-own-long-password'
 node server.mjs
 ```
 
-Open http://127.0.0.1:3000/setup and sign in. In this configured gift, photos and the main music are fixed in private media storage, and only the birthday letter is editable. If candle music has not been saved yet, Setup allows a one-time upload; that track then plays automatically on the birthday wish screen. The finale preloads its photos and music while the surprise introduction is shown. Use **Preview all screens** to try the full sequence or **Preview ending** to check the photos and letter. The guest link opens the envelope immediately; she enters the passcode date to access the gift. The preview layout adapts to phone screens.
+Open http://127.0.0.1:3000/setup and sign in. In this configured gift, photos and the main music are fixed in private media storage, and only the birthday letter is editable. If candle music has not been saved yet, Setup allows a one-time upload; that track then plays automatically on the birthday wish screen. After the passcode is entered, finale photos and music preload during the rest of the experience; the finale button becomes available as soon as the photos are ready while music continues loading in the background. Cloudflare streams the media and lets the browser privately cache its immutable media URLs. Use **Preview all screens** to try the full sequence or **Preview ending** to check the photos and letter. The guest link opens the envelope immediately; she enters the passcode date to access the gift. The preview layout adapts to phone screens.
 
 ## Deploy to Cloudflare
 

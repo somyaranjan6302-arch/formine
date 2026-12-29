@@ -1,7 +1,7 @@
 ﻿const app=document.querySelector('#app'), tools=document.querySelector('#tools');
 const preview=location.pathname==='/preview', api='/api'+location.pathname;
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-let status, step=0, heartTimer, giveUpTimer, messageTimer, audio, candleAudio, preloadedAudio, preloadedImages=[], version=0, quizQuestion=0, quizWrong=0;
+let status, step=0, heartTimer, giveUpTimer, messageTimer, audio, candleAudio, preloadedAudio, preloadedImages=[], finaleLoad, version=0, quizQuestion=0, quizWrong=0;
 async function request(path,data){
   const res=await fetch(path,data===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
   const result=await res.json(); if(!res.ok)throw Error(result.error); return result;
@@ -11,7 +11,6 @@ const on=(id,fn)=>{const el=document.getElementById(id);if(el)el.onclick=fn;};
 function render(html,kicker='',className=''){
   clearInterval(heartTimer);clearTimeout(giveUpTimer);clearTimeout(messageTimer);document.body.classList.remove('blackout');
   if(candleAudio){candleAudio.pause();candleAudio=null;}
-  if(className!=='finale'){if(preloadedAudio){preloadedAudio.pause();preloadedAudio=null;}preloadedImages=[];}
   document.body.classList.toggle('finale-open',className==='finale');
   app.innerHTML='<section tabindex="-1" class="scene '+className+'">'+(kicker?'<div class="kicker">'+kicker+'</div>':'')+html+'</section>';
   app.firstElementChild.focus({preventScroll:true});window.scrollTo(0,0);
@@ -22,8 +21,24 @@ function header(){
 const envelope=(label,id)=>'<button class="envelope" id="'+id+'" aria-label="'+label+'"><span class="flap"></span><span class="seal">♥</span><span class="address">'+label+'</span></button>';
 const title=(first,last)=>'<h1>'+first+'<em>'+last+'</em></h1>';
 function preloadFinale(gift){
-  preloadedImages=[gift.cover,...gift.gallery].filter(item=>item?.src).map(item=>{const image=new Image();image.decoding='async';image.src=item.src;return image;});
-  if(gift.music){preloadedAudio=new Audio(gift.music);preloadedAudio.preload='auto';preloadedAudio.load();}
+  preloadedImages=[gift.cover,...gift.gallery].filter(item=>item?.src).map(item=>{const image=new Image();image.decoding='async';image.fetchPriority='high';image.src=item.src;return image;});
+  const imageReady=Promise.all(preloadedImages.map(image=>image.decode()));
+  if(gift.music){
+    if(preloadedAudio){preloadedAudio.pause();preloadedAudio.removeAttribute('src');preloadedAudio.load();}
+    preloadedAudio=new Audio();
+    preloadedAudio.preload='auto';
+    preloadedAudio.src=gift.music;
+    preloadedAudio.load();
+  }
+  return imageReady;
+}
+function loadFinale(){
+  if(!finaleLoad){
+    finaleLoad=request(api+'/finale')
+      .then(async gift=>{await preloadFinale(gift);return {gift};})
+      .catch(error=>({error}));
+  }
+  return finaleLoad;
 }
 function draw(){
   header();
@@ -31,7 +46,7 @@ function draw(){
   const response=html=>{document.querySelector('#response').innerHTML=html;on('next',next);};
   if(step===0){
     render(title('A little surprise for','my favourite person 💖')+'<p>Kuch toh special hai tumhare liye… 🤭</p><p>But pehle envelope unlock karna padega, madam ji. 😏🔐</p>'+envelope('Open your surprise 💌','open')+'<div id="response"></div>');
-    on('open',()=>{const el=document.querySelector('#open');el.classList.add('opened');el.disabled=true;response('<p>Enter the passcode date to open your surprise.</p><form id="unlock-form"><label>Unlock date<input name="passcode" type="date" required></label><button class="primary">Unlock the envelope</button><p id="pass-error" role="status"></p></form>');document.querySelector('[name="passcode"]').focus();document.querySelector('#unlock-form').onsubmit=async e=>{e.preventDefault();const submit=e.target.querySelector('button');submit.disabled=true;try{await request(api+'/passcode',{passcode:e.target.elements.passcode.value});step=1;draw();}catch(err){document.querySelector('#pass-error').textContent=err.message;submit.disabled=false;}};});
+    on('open',()=>{const el=document.querySelector('#open');el.classList.add('opened');el.disabled=true;response('<p>Enter the passcode date to open your surprise.</p><form id="unlock-form"><label>Unlock date<input name="passcode" type="date" required></label><button class="primary">Unlock the envelope</button><p id="pass-error" role="status"></p></form>');document.querySelector('[name="passcode"]').focus();document.querySelector('#unlock-form').onsubmit=async e=>{e.preventDefault();const submit=e.target.querySelector('button');submit.disabled=true;try{await request(api+'/passcode',{passcode:e.target.elements.passcode.value});step=1;draw();loadFinale();}catch(err){document.querySelector('#pass-error').textContent=err.message;submit.disabled=false;}};});
   }else if(step===1){
     const messages=[
       'You know what I absolutely love? Your smile. 🥹💗\n\nIt doesn\'t matter how bad my day is, one smile from you and suddenly everything feels better. 🫠❤️\n\nZara sa muskura diya karo yaar… kya pata kisi ka din achha ho jaaye. 😏🌸',
@@ -148,18 +163,22 @@ function draw(){
   }else reveal();
 }
 function reveal(){
-  render('<div class="emblem">♡</div>'+title('THE LITTLE SECRET','🤫💖')+'<p>Surpriseeeeeee! 🥳🎉</p><p>Itni mehnat ki hai madam ke liye… ab toh ek kiss banti hai. 😏😘</p>'+button('Preparing your surprise…','final')+'<p id="final-status" role="status"></p>');
+  render('<div class="emblem">♡</div>'+title('THE LITTLE SECRET','🤫💖')+'<p>Surpriseeeeeee! 🥳🎉</p><p>Itni mehnat ki hai madam ke liye… ab toh ek kiss banti hai. 😏😘</p>'+button('Preparing your surprise…','final')+'<p id="final-status" role="status">Getting your photos and music ready…</p>');
   const control=document.querySelector('#final');
   control.disabled=true;
   let readyGift;
-  request(api+'/finale').then(gift=>{
-    readyGift=gift;
-    preloadFinale(gift);
+  loadFinale().then(result=>{
+    if(!control.isConnected)return;
+    if(result.error){
+      finaleLoad=null;
+      document.querySelector('#final-status').textContent=result.error.message;
+      control.textContent='Retry loading surprise';
+      control.disabled=false;
+      return;
+    }
+    readyGift=result.gift;
+    document.querySelector('#final-status').textContent=preloadedAudio?.readyState>=HTMLMediaElement.HAVE_FUTURE_DATA?'Your photos and music are ready!':'Your photos are ready. Music is loading in the background.';
     control.textContent='Show me my surprise 🎁';
-    control.disabled=false;
-  }).catch(err=>{
-    document.querySelector('#final-status').textContent=err.message;
-    control.textContent='Retry loading surprise';
     control.disabled=false;
   });
   on('final',()=>{
@@ -169,7 +188,12 @@ function reveal(){
 }
 async function openFinale(){
   const current=++version;
-  try{const gift=await request(api+'/finale');if(current===version)finale(gift);}
+  try{
+    const result=await loadFinale();
+    if(current!==version)return;
+    if(result.error){finaleLoad=null;throw result.error;}
+    finale(result.gift);
+  }
   catch(err){if(current!==version)return;render(title('Still','sealed.')+'<p>'+esc(err.message)+'</p>'+button('Try again','final'));on('final',openFinale);}
 }
 function finale(gift){
