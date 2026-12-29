@@ -57,7 +57,7 @@ function draw(){
             field.classList.remove('is-paused');
           }
         },650);
-      },9000);
+      },15000);
     });
   }else if(step===2){
     render(title('Chalo, ab tumhari','baari! 😏🎮')+'<p>I know how much you love asking questions, but today you\'re the one getting tested. 😂💗</p><p>Dekhte hain meri Jaan ko hamari kahani kitni yaad hai. 👀</p>'+button('Challenge accepted 🎮','begin'));
