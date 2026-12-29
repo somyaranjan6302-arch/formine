@@ -1,7 +1,7 @@
 ﻿const app=document.querySelector('#app'), tools=document.querySelector('#tools');
 const preview=location.pathname==='/preview', api='/api'+location.pathname;
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-let status, step=0, heartTimer, giveUpTimer, messageTimer, audio, candleAudio, preloadedAudio, preloadedImages=[], finaleLoad, version=0, quizQuestion=0, quizWrong=0;
+let status, step=0, heartTimer, giveUpTimer, messageTimer, audio, candleAudio, preloadedCandleAudio, candleMusicLoad, preloadedAudio, preloadedImages=[], finaleLoad, version=0, quizQuestion=0, quizWrong=0;
 async function request(path,data){
   const res=await fetch(path,data===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
   const result=await res.json(); if(!res.ok)throw Error(result.error); return result;
@@ -40,13 +40,26 @@ function loadFinale(){
   }
   return finaleLoad;
 }
+function loadCandleMusic(){
+  if(!candleMusicLoad){
+    candleMusicLoad=request(api+'/candle-music')
+      .then(({music})=>{
+        if(!music)return {player:null};
+        const player=new Audio(music);player.loop=true;player.preload='auto';player.load();
+        preloadedCandleAudio=player;
+        return {player};
+      })
+      .catch(error=>({error}));
+  }
+  return candleMusicLoad;
+}
 function draw(){
   header();
   const next=()=>{step++;draw();};
   const response=html=>{document.querySelector('#response').innerHTML=html;on('next',next);};
   if(step===0){
     render(title('A little surprise for','my favourite person 💖')+'<p>Kuch toh special hai tumhare liye… 🤭</p><p>But pehle envelope unlock karna padega, madam ji. 😏🔐</p>'+envelope('Open your surprise 💌','open')+'<div id="response"></div>');
-    on('open',()=>{const el=document.querySelector('#open');el.classList.add('opened');el.disabled=true;response('<p>Enter the passcode date to open your surprise.</p><form id="unlock-form"><label>Unlock date<input name="passcode" type="date" required></label><button class="primary">Unlock the envelope</button><p id="pass-error" role="status"></p></form>');document.querySelector('[name="passcode"]').focus();document.querySelector('#unlock-form').onsubmit=async e=>{e.preventDefault();const submit=e.target.querySelector('button');submit.disabled=true;try{await request(api+'/passcode',{passcode:e.target.elements.passcode.value});step=1;draw();loadFinale();}catch(err){document.querySelector('#pass-error').textContent=err.message;submit.disabled=false;}};});
+    on('open',()=>{const el=document.querySelector('#open');el.classList.add('opened');el.disabled=true;response('<p>Enter the passcode date to open your surprise.</p><form id="unlock-form"><label>Unlock date<input name="passcode" type="date" required></label><button class="primary">Unlock the envelope</button><p id="pass-error" role="status"></p></form>');document.querySelector('[name="passcode"]').focus();document.querySelector('#unlock-form').onsubmit=async e=>{e.preventDefault();const submit=e.target.querySelector('button');submit.disabled=true;try{await request(api+'/passcode',{passcode:e.target.elements.passcode.value});step=1;draw();loadFinale();loadCandleMusic();}catch(err){document.querySelector('#pass-error').textContent=err.message;submit.disabled=false;}};});
   }else if(step===1){
     const messages=[
       'You know what I absolutely love? Your smile. 🥹💗\n\nIt doesn\'t matter how bad my day is, one smile from you and suddenly everything feels better. 🫠❤️\n\nZara sa muskura diya karo yaar… kya pata kisi ka din achha ho jaaye. 😏🌸',
@@ -142,12 +155,25 @@ function draw(){
     const current=++version;
     render(title('Make a wish,','my love. 🌠❤️')+'<p>Close your eyes for a second and wish for something beautiful. 🥹✨</p><p>Aur haan, ek wish mere liye bhi maang lena. 🤭💗</p><div class="cake"><button id="wish" class="candle" aria-label="Blow out the candle 🕯️🎂"><span class="flame"></span><span class="wick"></span></button><div class="icing"></div><div class="cake-base"></div><div class="plate"></div></div><button type="button" class="soft" id="candle-music-play" hidden>Play birthday music 🎵</button><p class="candle-action" id="candle-status" role="status">Blow out the candle 🕯️🎂</p>');
     const candleStatus=document.querySelector('#candle-status'),musicButton=document.querySelector('#candle-music-play');
-    request(api+'/candle-music').then(({music})=>{
+    const startCandleMusic=player=>{
       if(current!==version)return;
-      if(!music){candleStatus.textContent='No candle music has been uploaded yet.';return;}
-      candleAudio=new Audio(music);candleAudio.loop=true;candleAudio.preload='auto';
-      return candleAudio.play().then(()=>{musicButton.hidden=true;},()=>{if(current===version){musicButton.hidden=false;candleStatus.textContent='Autoplay was blocked. Tap to play the birthday music.';}});
-    }).catch(error=>{if(current===version)candleStatus.textContent='Birthday music could not load: '+error.message;});
+      if(!player){candleStatus.textContent='No candle music has been uploaded yet.';return;}
+      preloadedCandleAudio=null;candleAudio=player;
+      candleAudio.play().then(()=>{musicButton.hidden=true;},error=>{
+        if(current!==version)return;
+        musicButton.hidden=false;
+        candleStatus.textContent=error.name==='NotAllowedError'?'Autoplay was blocked. Tap to play the birthday music.':'Birthday music could not play: '+error.message;
+      });
+    };
+    if(preloadedCandleAudio)startCandleMusic(preloadedCandleAudio);
+    else{
+      candleStatus.textContent='Loading birthday music…';
+      loadCandleMusic().then(result=>{
+        if(current!==version)return;
+        if(result.error){candleStatus.textContent='Birthday music could not load: '+result.error.message;return;}
+        startCandleMusic(result.player);
+      });
+    }
     on('candle-music-play',async()=>{
       if(!candleAudio)return;
       try{await candleAudio.play();musicButton.hidden=true;candleStatus.textContent='Blow out the candle 🕯️🎂';}
