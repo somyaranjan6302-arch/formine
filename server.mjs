@@ -24,6 +24,8 @@ const sessions = new Map();
 const guestSessions = new Map();
 const attempts = new Map();
 const prod = process.env.NODE_ENV === 'production';
+const MAX_PHOTO_SIZE = 5_900_000;
+const MAX_MUSIC_SIZE = 20_000_000;
 const staticFiles = new Map([['/app.js','text/javascript'], ['/style.css','text/css']]);
 const page = readFileSync(new URL('./public/index.html', import.meta.url));
 const assets = new Map([...staticFiles].map(([key,type]) => [key,[type,readFileSync(new URL('./public'+key,import.meta.url))]]));
@@ -38,12 +40,12 @@ async function body(req, limit) {
   }
   return JSON.parse(Buffer.concat(chunks));
 }
-async function binaryBody(req, limit) {
+async function binaryBody(req, limit, errorMessage) {
   const chunks = [];
   let bytes = 0;
   for await (const chunk of req) {
     bytes += chunk.length;
-    if (bytes > limit) throw Error('Upload too large. Each file must be under 6 MB.');
+    if (bytes > limit) throw Error(errorMessage);
     chunks.push(chunk);
   }
   return Buffer.concat(chunks);
@@ -53,7 +55,9 @@ function settings(input) {
   const media = (item, music=false) => {
     if (!item) return null;
     const pattern = music ? /^data:audio\/(mpeg|mp4|ogg|wav|webm);base64,[A-Za-z0-9+/]+={0,2}$/ : /^data:image\/(jpeg|png|webp|gif);base64,[A-Za-z0-9+/]+={0,2}$/;
-    if (typeof item.data!=='string' || item.data.length > 8_000_000 || !pattern.test(item.data)) throw Error('Use JPG, PNG, WebP, or GIF photos, or MP3, M4A, OGG, WAV, or WebM audio under 6 MB each.');
+    const maxSize=music?MAX_MUSIC_SIZE:MAX_PHOTO_SIZE;
+    const maxEncodedLength=Math.ceil(maxSize/3)*4+64;
+    if (typeof item.data!=='string' || item.data.length > maxEncodedLength || !pattern.test(item.data)) throw Error(music?'Use supported audio under 20 MB.':'Use JPG, PNG, WebP, or GIF photos under 6 MB.');
     return { data:item.data, caption:clean(item.caption,200) };
   };
   const name = clean(input.name,80), nickname = clean(input.nickname,80);
@@ -108,7 +112,9 @@ const server = http.createServer(async (req,res)=>{
       const type=String(req.headers['content-type']||'').toLowerCase().replace('audio/x-wav','audio/wav').replace('audio/x-m4a','audio/mp4');
       const allowed=kind==='music'?/^audio\/(mpeg|mp4|ogg|wav|webm)$/.test(type):kind==='photo'&&/^image\/(jpeg|png|webp|gif)$/.test(type);
       if(!allowed)return fail(415,'Choose a supported photo or audio file.');
-      const data=await binaryBody(req,5_900_000);
+      const maxSize=kind==='music'?MAX_MUSIC_SIZE:MAX_PHOTO_SIZE;
+      const sizeError=kind==='music'?'Music must be under 20 MB.':'Each photo must be under 6 MB.';
+      const data=await binaryBody(req,maxSize,sizeError);
       if(!data.length)return fail(400,'Choose a file to upload.');
       return reply(200,{data:'data:'+type+';base64,'+data.toString('base64')});
     }
@@ -118,7 +124,7 @@ const server = http.createServer(async (req,res)=>{
         const row=get.get(),gift={...defaultGift,...(row?JSON.parse(row.settings):{})};
         return reply(200,{gift,link:'/gift/'+shareToken});
       }
-      const input=await body(req,40_000_000);
+      const input=await body(req,80_000_000);
       save.run(JSON.stringify(settings(input)));
       return reply(200,{ok:true});
     }

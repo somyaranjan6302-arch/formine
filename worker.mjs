@@ -8,7 +8,8 @@ const DEFAULT_GIFT = {
   gallery: [],
   music: null
 };
-const MAX_FILE_SIZE = 5_900_000;
+const MAX_PHOTO_SIZE = 5_900_000;
+const MAX_MUSIC_SIZE = 20_000_000;
 const PHOTO_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif']);
 const MUSIC_TYPES = new Set(['audio/mpeg', 'audio/mp4', 'audio/ogg', 'audio/wav', 'audio/webm']);
 const encoder = new TextEncoder();
@@ -112,7 +113,8 @@ async function validateMedia(env, item, music = false) {
   const type = String(item.type || '');
   if (!(music ? MUSIC_TYPES : PHOTO_TYPES).has(type)) throw Error('Choose a supported photo or audio file.');
   const stored = await env.MEDIA.getWithMetadata(item.id, { type: 'arrayBuffer' });
-  if (!stored.value || stored.value.byteLength > MAX_FILE_SIZE || stored.metadata?.contentType !== type) {
+  const maxSize = music ? MAX_MUSIC_SIZE : MAX_PHOTO_SIZE;
+  if (!stored.value || stored.value.byteLength > maxSize || stored.metadata?.contentType !== type) {
     throw Error('An uploaded file is missing or invalid. Upload it again.');
   }
   return { id: item.id, type, caption: String(item.caption || '').trim().slice(0, 200) };
@@ -177,10 +179,12 @@ async function upload(request, env, url) {
   const type = (request.headers.get('Content-Type') || '').toLowerCase().split(';')[0].trim();
   const allowed = kind === 'music' ? MUSIC_TYPES.has(type) : kind === 'photo' && PHOTO_TYPES.has(type);
   if (!allowed) return fail(url, 415, 'Choose a supported photo or audio file.');
+  const maxSize = kind === 'music' ? MAX_MUSIC_SIZE : MAX_PHOTO_SIZE;
+  const sizeError = kind === 'music' ? 'Music must be under 20 MB.' : 'Each photo must be under 6 MB.';
   const length = Number(request.headers.get('Content-Length') || 0);
-  if (length > MAX_FILE_SIZE) return fail(url, 413, 'Each file must be under 6 MB.');
+  if (length > maxSize) return fail(url, 413, sizeError);
   const data = await request.arrayBuffer();
-  if (!data.byteLength || data.byteLength > MAX_FILE_SIZE) return fail(url, data.byteLength ? 413 : 400, data.byteLength ? 'Each file must be under 6 MB.' : 'Choose a file to upload.');
+  if (!data.byteLength || data.byteLength > maxSize) return fail(url, data.byteLength ? 413 : 400, data.byteLength ? sizeError : 'Choose a file to upload.');
   const id = crypto.randomUUID().replace(/-/g, '');
   await env.MEDIA.put(id, data, { metadata: { contentType: type } });
   return json(url, 200, { id, type, url: '/api/preview/media/' + id });

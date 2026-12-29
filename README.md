@@ -50,7 +50,7 @@ npx wrangler deploy
 
 The deploy output includes the public `workers.dev` address. Open its **/setup** page, sign in with **ADMIN_PASSWORD**, configure the gift, and copy **Your share link**. There is no countdown; the envelope opens whenever the recipient visits and enters the passcode. The recipient needs both the share link and passcode date.
 
-The first hosted gift is configured separately from the local **.birthday-data** store. Re-enter private letter/passcode settings in the hosted Setup page and upload photos/music there. KV stores individual files; D1 stores the gift settings and media references. KV's free plan has a 25 MiB maximum per value and 1,000 writes per day; each upload is limited to 5.9 MB.
+The first hosted gift is configured separately from the local **.birthday-data** store. Re-enter private letter/passcode settings in the hosted Setup page and upload photos/music there. KV stores individual files; D1 stores the gift settings and media references. KV's free plan has a 25 MiB maximum per value and 1,000 writes per day; photos are limited to 5.9 MB and music to 20 MB per upload.
 
 ## Deploy the Node server
 

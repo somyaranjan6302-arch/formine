@@ -169,10 +169,11 @@ async function admin(){
 function edit(gift,link){
   const field=(label,name,type='text',value=gift[name])=>'<label>'+label+'<input name="'+name+'" type="'+type+'" value="'+esc(value)+'" required></label>';
   const imageTypes='image/jpeg,image/png,image/webp,image/gif';
+  const maxPhotoSize=5_900_000,maxMusicSize=20_000_000;
   const file=(label,id,accept)=>'<label>'+label+'<input id="'+id+'" type="file" accept="'+accept+'"></label>';
   let photoSlots=[gift.cover,...(gift.gallery||[])].slice(0,6);
   while(photoSlots.length<6)photoSlots.push(null);
-  render(title('Wrap her','birthday gift.')+'<form id="edit"><div class="grid">'+field('Her name','name')+field('Nickname','nickname')+'<label>Envelope password (choose a date)<input name="passcode" type="date" value="'+esc(gift.passcode||'2006-12-06')+'" required></label></div><p class="hint">The share link opens the envelope immediately. Only someone with the passcode date can open the surprise. Save the settings now and add photos or music later; music is required before the finale can open.</p><fieldset><legend>Photos</legend><p class="hint">Choose a photo, drag to position, adjust zoom, then save the crop for each slot.</p><div id="photo-slots" class="photo-slots"></div></fieldset><label>Birthday letter<textarea name="letter" rows="7" maxlength="15000">'+esc(gift.letter)+'</textarea></label><label>Sign-off<input name="signoff" maxlength="100" value="'+esc(gift.signoff)+'"></label><fieldset><legend>Music</legend>'+file('Choose music to preview or replace (required for the finale)','music','audio/mpeg,audio/mp4,audio/ogg,audio/wav,audio/webm')+'<div id="music-list"></div></fieldset><div class="actions"><button class="primary">Save gift</button><a class="soft" href="/preview">Preview all screens</a><a class="soft" href="/preview?finale=1">Preview ending</a></div><p id="notice" role="status"></p></form><div class="share"><label>Your share link<input id="share" readonly value="'+esc(location.origin+link)+'"></label>'+button('Copy link','copy',true)+'</div><dialog id="crop-dialog" class="crop-dialog" aria-labelledby="crop-title"><div class="crop-content"><h2 id="crop-title">Adjust photo</h2><p class="hint">Drag the photo to position it. Use the slider to zoom.</p><div id="crop-stage" class="crop-stage" aria-label="Crop preview; drag to adjust position"><canvas id="crop-canvas"></canvas></div><label class="crop-zoom">Zoom<input id="crop-zoom" type="range" min="1" max="3" step="0.01" value="1"></label><p id="crop-status" role="status"></p><div class="crop-actions"><button type="button" class="soft" id="crop-cancel">Cancel</button><button type="button" class="primary" id="crop-save">Save crop</button></div></div></dialog>','PRIVATE SETUP','setup');
+  render(title('Wrap her','birthday gift.')+'<form id="edit"><div class="grid">'+field('Her name','name')+field('Nickname','nickname')+'<label>Envelope password (choose a date)<input name="passcode" type="date" value="'+esc(gift.passcode||'2006-12-06')+'" required></label></div><p class="hint">The share link opens the envelope immediately. Only someone with the passcode date can open the surprise. Save the settings now and add photos or music later; music is required before the finale can open.</p><fieldset><legend>Photos</legend><p class="hint">Choose a photo, drag to position, adjust zoom, then save the crop for each slot.</p><div id="photo-slots" class="photo-slots"></div></fieldset><label>Birthday letter<textarea name="letter" rows="7" maxlength="15000">'+esc(gift.letter)+'</textarea></label><label>Sign-off<input name="signoff" maxlength="100" value="'+esc(gift.signoff)+'"></label><fieldset><legend>Music</legend>'+file('Choose music (up to 20 MB) to preview or replace (required for the finale)','music','audio/mpeg,audio/mp4,audio/ogg,audio/wav,audio/webm')+'<div id="music-list"></div></fieldset><div class="actions"><button class="primary">Save gift</button><a class="soft" href="/preview">Preview all screens</a><a class="soft" href="/preview?finale=1">Preview ending</a></div><p id="notice" role="status"></p></form><div class="share"><label>Your share link<input id="share" readonly value="'+esc(location.origin+link)+'"></label>'+button('Copy link','copy',true)+'</div><dialog id="crop-dialog" class="crop-dialog" aria-labelledby="crop-title"><div class="crop-content"><h2 id="crop-title">Adjust photo</h2><p class="hint">Drag the photo to position it. Use the slider to zoom.</p><div id="crop-stage" class="crop-stage" aria-label="Crop preview; drag to adjust position"><canvas id="crop-canvas"></canvas></div><label class="crop-zoom">Zoom<input id="crop-zoom" type="range" min="1" max="3" step="0.01" value="1"></label><p id="crop-status" role="status"></p><div class="crop-actions"><button type="button" class="soft" id="crop-cancel">Cancel</button><button type="button" class="primary" id="crop-save">Save crop</button></div></div></dialog>','PRIVATE SETUP','setup');
   const form=document.querySelector('#edit'), notice=document.querySelector('#notice');
   on('copy',async()=>{try{await navigator.clipboard.writeText(document.querySelector('#share').value);notice.textContent='Link copied.';}catch{document.querySelector('#share').select();notice.textContent='Select and copy the highlighted link.';}});
   let reading=0;
@@ -263,7 +264,7 @@ function edit(gift,link){
       document.querySelector('#photo-'+index).onchange=async e=>{
         const picked=e.target.files[0];e.target.value='';
         if(!picked)return;
-        if(picked.size>5_900_000){notice.textContent='Each upload must be under 6 MB.';return;}
+        if(picked.size>maxPhotoSize){notice.textContent='Each photo must be under 6 MB.';return;}
         try{await openCrop(index,picked);}catch(err){notice.textContent=err.message;closeCrop();}
       };
     });
@@ -309,7 +310,7 @@ function edit(gift,link){
     const control=document.querySelector('#save-music'),selectedFile=pendingMusicFile,previewUrl=pendingMusicUrl;
     control.disabled=true;reading++;saveButton().disabled=true;
     try{
-      if(selectedFile.size>5_900_000)throw Error('Each upload must be under 6 MB.');
+      if(selectedFile.size>maxMusicSize)throw Error('Music must be under 20 MB.');
       gift.music={...await uploadMedia(selectedFile,'music'),caption:''};
       if(musicPreviewUrl?.startsWith('blob:'))URL.revokeObjectURL(musicPreviewUrl);
       musicPreviewUrl=previewUrl;pendingMusicFile=null;pendingMusicUrl=null;
@@ -320,7 +321,7 @@ function edit(gift,link){
   document.querySelector('#music').onchange=async e=>{
     const picked=e.target.files[0];e.target.value='';
     if(!picked)return;
-    if(picked.size>5_900_000){notice.textContent='Each upload must be under 6 MB.';return;}
+    if(picked.size>maxMusicSize){notice.textContent='Music must be under 20 MB.';return;}
     if(pendingMusicUrl)URL.revokeObjectURL(pendingMusicUrl);
     pendingMusicFile=picked;pendingMusicUrl=URL.createObjectURL(picked);
     notice.textContent='Preview the selected music, then save it to the gift.';rows();
@@ -333,7 +334,7 @@ function edit(gift,link){
     const fields=Object.fromEntries([...new FormData(form)].filter(([,v])=>typeof v==='string'));
     try{
       const data={...gift,...fields,cover:photoSlots[0],gallery:photoSlots.slice(1)};
-      if(JSON.stringify(data).length>39_500_000)throw Error('Total uploads are too large. Use smaller photos or audio.');
+      if(JSON.stringify(data).length>79_500_000)throw Error('Total uploads are too large. Use smaller photos or audio.');
       await request('/api/setup',data);
       const saved=await request('/api/setup');gift=saved.gift;
       if(musicPreviewUrl?.startsWith('blob:'))URL.revokeObjectURL(musicPreviewUrl);
