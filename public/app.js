@@ -19,6 +19,23 @@ function header(){
 }
 const envelope=(label,id)=>'<button class="envelope" id="'+id+'" aria-label="'+label+'"><span class="flap"></span><span class="seal">♥</span><span class="address">'+label+'</span></button>';
 const title=(first,last)=>'<h1>'+first+'<em>'+last+'</em></h1>';
+async function playBirthdayTune(){
+  const AudioContextClass=window.AudioContext||window.webkitAudioContext;
+  if(!AudioContextClass)throw new Error('Audio playback is not supported in this browser.');
+  const context=new AudioContextClass();
+  const melody=[[392,.18],[392,.18],[440,.32],[392,.32],[523,.32],[494,.5],[392,.18],[392,.18],[440,.32],[392,.32],[587,.32],[523,.5]];
+  try{
+    await context.resume();
+    let start=context.currentTime+.03;
+    for(const [frequency,duration] of melody){
+      const oscillator=context.createOscillator(),gain=context.createGain(),end=start+duration;
+      oscillator.type='sine';oscillator.frequency.value=frequency;
+      gain.gain.setValueAtTime(.0001,start);gain.gain.linearRampToValueAtTime(.1,start+.02);gain.gain.setValueAtTime(.1,end-.03);gain.gain.exponentialRampToValueAtTime(.0001,end);
+      oscillator.connect(gain);gain.connect(context.destination);oscillator.start(start);oscillator.stop(end);start=end+.035;
+    }
+    await new Promise(resolve=>setTimeout(resolve,(start-context.currentTime)*1000));
+  }finally{await context.close();}
+}
 function draw(){
   header();
   const next=()=>{step++;draw();};
@@ -97,8 +114,8 @@ function draw(){
       };
     });
   }else if(step===5){
-    render(title('Make a wish,','my love. 🌠❤️')+'<p>Close your eyes for a second and wish for something beautiful. 🥹✨</p><p>Aur haan, ek wish mere liye bhi maang lena. 🤭💗</p><div class="cake"><button id="wish" class="candle" aria-label="Blow out the candle 🕯️🎂"><span class="flame"></span><span class="wick"></span></button><div class="icing"></div><div class="cake-base"></div><div class="plate"></div></div><p class="candle-action">Blow out the candle 🕯️🎂</p>');
-    on('wish',()=>{const current=version;document.querySelector('#wish').disabled=true;document.body.classList.add('blackout');setTimeout(()=>{if(current===version){step=6;draw();}},matchMedia('(prefers-reduced-motion: reduce)').matches?150:1050);});
+    render(title('Make a wish,','my love. 🌠❤️')+'<p>Close your eyes for a second and wish for something beautiful. 🥹✨</p><p>Aur haan, ek wish mere liye bhi maang lena. 🤭💗</p><div class="cake"><button id="wish" class="candle" aria-label="Blow out the candle 🕯️🎂"><span class="flame"></span><span class="wick"></span></button><div class="icing"></div><div class="cake-base"></div><div class="plate"></div></div><p class="candle-action" id="candle-status" role="status">Blow out the candle 🕯️🎂</p>');
+    on('wish',async()=>{const current=version,status=document.querySelector('#candle-status');document.querySelector('#wish').disabled=true;status.textContent='🎶 Happy Birthday! 🎂';try{await playBirthdayTune();}catch(error){status.textContent='The birthday tune could not play in this browser.';}if(current===version){document.body.classList.add('blackout');setTimeout(()=>{if(current===version){step=6;draw();}},matchMedia('(prefers-reduced-motion: reduce)').matches?150:1050);}});
   }else reveal();
 }
 function reveal(){
